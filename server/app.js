@@ -84,6 +84,8 @@ const CLIENT_DEFAULT_RULES = {
     pullUpAction: ['reload', 'next', 'switcher', 'snap', 'album'],
     inputSwipeClosesChat: 'boolean',
     typingIndicator: 'boolean',
+    // Lesebestaetigungen (gegenseitig, aus dem Oeffnen des Chats), Standard an.
+    readReceipts: 'boolean',
     // "Nur verifizierte Profile duerfen mir schreiben" (Dating, verify.js), Standard aus.
     chatVerifiedOnly: 'boolean',
     chatPagesByDay: 'boolean',

@@ -2,7 +2,10 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 384 · 2026-11-30
+## Build 385 · 2026-11-30
+- Der Doppelhaken „angekommen“ ist jetzt grau; blau heißt „gelesen“: öffnet der andere den Chat, sind deine angekommenen Nachrichten gelesen. Lesebestätigungen lassen sich in den Chat-Einstellungen ausschalten (dann sendest und siehst du keine)
+
+## Build 384 · 2026-11-30 · `4489e77`
 - Ankunftsbestätigung: an deinen Nachrichten zeigt eine Uhr „wartet“, ein Haken „gesendet“ und ein Doppelhaken „angekommen“; angekommen heißt, das Gerät des anderen hat sie angenommen (direkt oder aus dem Zwischenspeicher abgeholt), nicht gelesen
 - Nach Ablauf im Zwischenspeicher wird nur noch neu gesendet, was wirklich nicht abgeholt wurde
 

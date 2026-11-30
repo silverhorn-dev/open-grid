@@ -1021,7 +1021,7 @@ async function handleSecurePayload(peerId, payload, deliveredVia = 'E2EE P2P') {
     } else if (payload.type === 'CHAT_TYPING') {
         if (typeof receiveTyping === 'function') receiveTyping(peerId, payload.kind);
     } else if (payload.type === 'CHAT_FOCUS') {
-        receiveChatFocus(peerId, payload.open);
+        receiveChatFocus(peerId, payload.open, payload.read);
     } else if (payload.type === 'CHAT_SYNC_HELLO') {
         await handleChatSyncHello(peerId, payload);
     } else if (payload.type === 'CHAT_SYNC_INVENTORY_REQUEST') {

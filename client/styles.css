@@ -1771,7 +1771,12 @@ html {
     opacity: 0.7;
 }
 
+/* Angekommen: neutral (kein Lesen). Gelesen (Lesebestaetigung, gegenseitig): blau. */
 .delivery-state.is-delivered {
+    opacity: 0.85;
+}
+
+.delivery-state.is-read {
     color: rgb(56 189 248);
     opacity: 1;
 }

@@ -197,7 +197,7 @@ const PAYLOAD_VALIDATORS = {
         && (payload.conversationId === undefined || isGroupConversationId(payload.conversationId))
         && (payload.mirrorOf === undefined || isId(payload.mirrorOf)),
     CHAT_OPERATION_ACK: payload => isId(payload.operationId),
-    CHAT_FOCUS: payload => typeof payload.open === 'boolean',
+    CHAT_FOCUS: payload => typeof payload.open === 'boolean' && (payload.read === undefined || typeof payload.read === 'boolean'),
     // Stueck einer grossen P2P-Nachricht (delivery.client.js); das Ganze wird nach dem Zusammensetzen geprueft.
     PAYLOAD_PART: payload => isId(payload.id) && Number.isInteger(payload.index) && payload.index >= 0
         && Number.isInteger(payload.total) && payload.total >= 1 && payload.total <= 64 && payload.index < payload.total

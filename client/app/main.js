@@ -145,6 +145,7 @@ window.onload = async () => {
             await loadPullUpSetting();
             await loadChatSwipeCloseSetting();
             await loadTypingSetting();
+            await loadReadReceiptSetting();
             await loadSnapPageSetting();
             await loadGifState();
             await loadReloadMode();

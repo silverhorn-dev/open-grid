@@ -2747,5 +2747,10 @@ Nur Dating, aus per Standard (`VERIFY=on`). Plan und Phasen: `documentation/VERI
 - Der Absender merkt sich `cacheMsgId` (Antwort von `POST /api/cache`, bei Buendeln die erste) und fragt alle 2 min
   (sichtbare Seite) bzw. vor dem stuendlichen Neusenden nach. `gone` vor Ablauf = wie verfallen. Neu gesendet werden
   nur noch abgelaufene Nachrichten ohne Quittung.
-- Anzeige eigener Nachrichten: `pending` (Uhr, wartet auf Verbindung), `sent` (Haken), `delivered` (Doppelhaken).
+- Anzeige eigener Nachrichten: `pending` (Uhr, wartet auf Verbindung), `sent` (Haken), `delivered` (Doppelhaken,
+  grau), `read` (Doppelhaken, blau).
+- Lesebestaetigung (`readAt`) ohne eigenen Ping: `CHAT_FOCUS { open: true, read }` des anderen (Chat sichtbar) markiert
+  alle angekommenen eigenen Nachrichten als gelesen (`markMessagesRead`); kommt eine an, waehrend sein Chat offen ist,
+  gleich mit. Gegenseitig: `keys` `read-receipts` (Standard `CLIENT_DEFAULTS.readReceipts`, an); aus = `read: false` im
+  Ping und keine blaue Anzeige.
 

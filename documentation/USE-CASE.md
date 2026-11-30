@@ -1635,4 +1635,7 @@ Akzeptanzkriterien:
 - Der Router erfaehrt dafuer nur, dass eine Nachricht abgeholt wurde (wie bisher)
   und haelt eine Quittung ohne Inhalt bis zu 7 Tage.
 - Nach Ablauf im Zwischenspeicher wird nur neu gesendet, was nicht abgeholt wurde.
+- Der Doppelhaken "angekommen" ist grau; blau ist er nur, wenn der andere den
+  Chat geoeffnet hat (Lesebestaetigung). Lesebestaetigungen lassen sich
+  ausschalten; dann sende und sehe ich keine.
 

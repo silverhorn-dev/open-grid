@@ -43,15 +43,32 @@ async function main() {
         await bob.evaluate(async id => { await openChatWithPeer(id); document.getElementById('chat-input').value = 'hi'; await sendChatMessage(); }, aliceId);
         await waitFor(alice, id => (state.chats[id] || []).length > 0, bobId);
 
-        // (1) Direkt.
+        // (1) Direkt, Bob hat den Chat offen: angekommen und gelesen (blau).
+        await bob.evaluate(() => syncChatFocus());
         await alice.evaluate(async id => { await openChatWithPeer(id); document.getElementById('chat-input').value = 'direkt'; await sendChatMessage(); }, bobId);
         await waitFor(bob, id => (state.chats[id] || []).some(message => message.text === 'direkt'), aliceId);
-        await waitFor(alice, id => {
-            const message = (state.chats[id] || []).find(item => item.text === 'direkt');
-            return message?.deliveryConfirmed === true;
-        }, bobId);
+        const stateOf = text => alice.evaluate(([id, wanted]) => deliveryState(state.chats[id].find(item => item.text === wanted)), [bobId, text]);
+        await waitFor(alice, ([id]) => deliveryState(state.chats[id].find(item => item.text === 'direkt')) === 'read', [bobId]);
         await alice.evaluate(() => renderChatHistory());
-        assert.equal(await alice.evaluate(() => document.querySelectorAll('[data-delivery-state="delivered"]').length > 0), true, 'double check shown');
+        assert.equal(await alice.evaluate(() => getComputedStyle(document.querySelector('[data-delivery-state="read"]')).color), 'rgb(56, 189, 248)', 'read = blue');
+
+        // Bob schliesst den Chat: neue Nachricht nur angekommen (grau, nicht blau); oeffnet er ihn, gelesen.
+        await bob.evaluate(() => { state.activeChatPeerId = null; syncChatFocus(); });
+        await alice.evaluate(async () => { document.getElementById('chat-input').value = 'weg'; await sendChatMessage(); });
+        await waitFor(alice, ([id]) => deliveryState(state.chats[id].find(item => item.text === 'weg')) === 'delivered', [bobId]);
+        await alice.evaluate(() => renderChatHistory());
+        assert.notEqual(await alice.evaluate(() => getComputedStyle([...document.querySelectorAll('[data-delivery-state="delivered"]')].pop()).color), 'rgb(56, 189, 248)', 'delivered is not blue');
+        await bob.evaluate(id => openChatWithPeer(id), aliceId);
+        await bob.evaluate(() => syncChatFocus());
+        await waitFor(alice, ([id]) => deliveryState(state.chats[id].find(item => item.text === 'weg')) === 'read', [bobId]);
+
+        // Bob schaltet Lesebestaetigungen aus: bleibt angekommen, auch bei offenem Chat.
+        await bob.evaluate(() => updateReadReceiptSetting(false));
+        await alice.evaluate(async () => { document.getElementById('chat-input').value = 'privat'; await sendChatMessage(); });
+        await waitFor(alice, ([id]) => deliveryState(state.chats[id].find(item => item.text === 'privat')) === 'delivered', [bobId]);
+        await alice.waitForTimeout(1500);
+        assert.equal(await stateOf('privat'), 'delivered', 'no read receipt when the reader turned them off');
+        await bob.evaluate(() => updateReadReceiptSetting(true));
 
         // (2) Bob offline: ueber den Zwischenspeicher.
         await bob.close();

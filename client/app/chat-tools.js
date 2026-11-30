@@ -717,9 +717,10 @@ function isChatVisibleFor(peerId) {
 }
 
 // Teilt dem Gegenueber ueber den DataChannel mit, ob der Chat gerade sichtbar ist. Wird nie gequeued.
+// `read: false`: Lesebestaetigungen sind bei mir aus, der andere wertet das Oeffnen nicht als "gelesen".
 function sendChatFocus(peerId, open) {
     if (!peerId || !isSecureChannelOpen(peerId) || isPeerBlocked(peerId)) return;
-    sendSecurePayload(peerId, { type: 'CHAT_FOCUS', open }).catch(logBackgroundError('sendChatFocus'));
+    sendSecurePayload(peerId, { type: 'CHAT_FOCUS', open, ...(open ? { read: state.readReceipts !== false } : {}) }).catch(logBackgroundError('sendChatFocus'));
 }
 
 function syncChatFocus() {
@@ -732,11 +733,38 @@ function syncChatFocus() {
     state.chatFocusPeerId = focusedPeerId;
 }
 
-function receiveChatFocus(peerId, open) {
+function receiveChatFocus(peerId, open, read = true) {
     state.peerChatFocus[peerId] = Boolean(open);
+    // Lesebestaetigung (gegenseitig): der andere hat den Chat offen und erlaubt es, ich habe sie auch an.
+    state.peerReadAllowed = { ...(state.peerReadAllowed || {}), [peerId]: open && read !== false };
+    if (open && read !== false && state.readReceipts !== false && typeof markMessagesRead === 'function') {
+        const conversationId = typeof identityOf === 'function' ? identityOf(peerId) : peerId;
+        markMessagesRead(conversationId).catch(logBackgroundError('receiveChatFocus'));
+    }
     // Chat geschlossen: auch kein "tippt" mehr.
     if (!open) delete state.peerTyping[peerId];
     if (state.activeChatPeerId === peerId) renderChatPeerIndicator();
+}
+
+// ----- Lesebestaetigung (aus CHAT_FOCUS, kein eigener Ping) -----
+// Gegenseitig wie "tippt": wer sie ausschaltet, meldet beim Oeffnen `read: false` und sieht selbst keine
+// (`keys`/`read-receipts`, Router-Standard `CLIENT_DEFAULTS.readReceipts`, an).
+const READ_RECEIPTS_RECORD_ID = 'read-receipts';
+
+async function loadReadReceiptSetting() {
+    const stored = await databaseRequest('keys', 'readonly', store => store.get(READ_RECEIPTS_RECORD_ID)).catch(() => null);
+    state.readReceipts = typeof stored?.enabled === 'boolean' ? stored.enabled : clientDefault('readReceipts', true) !== false;
+    const toggle = document.getElementById('read-receipts-toggle');
+    if (toggle) toggle.checked = state.readReceipts;
+}
+
+async function updateReadReceiptSetting(enabled) {
+    state.readReceipts = Boolean(enabled);
+    await putDatabaseRecord('keys', { id: READ_RECEIPTS_RECORD_ID, enabled: state.readReceipts })
+        .catch(error => logDebug(`Could not store read receipt setting: ${error.message}`));
+    // Offener Chat: dem anderen gleich den neuen Stand sagen.
+    if (state.chatFocusPeerId) sendChatFocus(state.chatFocusPeerId, true);
+    if (state.activeChatPeerId) renderChatHistory();
 }
 
 // ----- "Tippt ..." (CHAT_TYPING) -----

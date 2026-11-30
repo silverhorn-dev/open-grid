@@ -281,6 +281,9 @@ const state = {
     sttStatus: {},
     // Speicher beim Start nicht lesbar (storage.js): 'database-unavailable' | 'key-missing' | 'profile-unreadable'.
     storageProblem: null,
+    // Lesebestaetigung (chat-tools.js): eigene Einstellung, und ob der andere sie beim Oeffnen erlaubt hat.
+    readReceipts: true,
+    peerReadAllowed: {},
     // QR-Codes (qr-scan.js): Erkenner, jsQR-Laden, Zeichenflaeche, Snap-Kamera-Pruefung.
     qrDetector: undefined,
     jsQrLoading: null,

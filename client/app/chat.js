@@ -899,9 +899,9 @@ function renderChatHistory() {
         const delivery = isMine && !message.deleted ? deliveryState(message) : null;
         if (delivery) {
             const icon = document.createElement('i');
-            icon.className = `delivery-state is-${delivery} fa-solid ${delivery === 'delivered' ? 'fa-check-double' : delivery === 'sent' ? 'fa-check' : 'fa-clock'}`;
+            icon.className = `delivery-state is-${delivery} fa-solid ${delivery === 'read' || delivery === 'delivered' ? 'fa-check-double' : delivery === 'sent' ? 'fa-check' : 'fa-clock'}`;
             icon.dataset.deliveryState = delivery;
-            const label = delivery === 'delivered' ? t('chat.deliveryDelivered') : delivery === 'sent' ? t('chat.deliverySent') : t('chat.deliveryPending');
+            const label = delivery === 'read' ? t('chat.deliveryRead') : delivery === 'delivered' ? t('chat.deliveryDelivered') : delivery === 'sent' ? t('chat.deliverySent') : t('chat.deliveryPending');
             icon.title = label;
             icon.setAttribute('aria-label', label);
             icon.setAttribute('role', 'img');
@@ -945,7 +945,9 @@ function renderChatHistory() {
 // Ankunft eigener Nachrichten: 'delivered' = Empfaenger hat sie angenommen (P2P-ACK, abgeholt aus dem
 // Zwischenspeicher oder im Chat-Abgleich gesehen), 'sent' = unterwegs (direkt gesendet oder im Zwischenspeicher),
 // 'pending' = wartet auf eine Verbindung.
+// 'read' (blau) nur mit eigener eingeschalteter Lesebestaetigung (gegenseitig, chat-tools.js).
 function deliveryState(message) {
+    if (message.readAt && state.readReceipts !== false) return 'read';
     if (message.deliveryConfirmed) return 'delivered';
     if (message.deliveredVia === 'Pending' || message.deliveredVia === 'Establishing secure channel...') return 'pending';
     return 'sent';

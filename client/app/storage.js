@@ -928,10 +928,34 @@ async function markMessageDelivered(peerId, messageId, deliveredAt = Date.now())
     if (!(typeof isOwnNode === 'function' ? isOwnNode(stored.senderId) : stored.senderId === state.myProfile.id)) return false;
     const conversationId = stored.peerId || peerId;
     const loaded = state.chats[conversationId]?.find(item => item.id === messageId);
-    if (loaded) Object.assign(loaded, { deliveryConfirmed: true, deliveredAt });
-    await persistChatMessage(conversationId, { ...stored, ...(loaded || {}), deliveryConfirmed: true, deliveredAt });
+    // Hat der andere den Chat gerade offen (und Lesebestaetigungen erlaubt): gleich auch gelesen.
+    const readNow = readReceiptsActive(conversationId) ? { readAt: Date.now() } : {};
+    if (loaded) Object.assign(loaded, { deliveryConfirmed: true, deliveredAt, ...readNow });
+    await persistChatMessage(conversationId, { ...stored, ...(loaded || {}), deliveryConfirmed: true, deliveredAt, ...readNow });
     if (state.activeChatPeerId === conversationId) renderChatHistory();
     return true;
+}
+
+function readReceiptsActive(conversationId) {
+    if (state.readReceipts === false) return false;
+    const nodes = typeof contactDeviceNodes === 'function' ? contactDeviceNodes(conversationId) : [conversationId];
+    return nodes.some(node => state.peerChatFocus?.[node] && state.peerReadAllowed?.[node]);
+}
+
+// Lesebestaetigung: der andere hat den Chat geoeffnet -> alle bei ihm angekommenen eigenen Nachrichten gelesen.
+async function markMessagesRead(conversationId, readAt = Date.now()) {
+    const messages = await getDatabaseRecordsByIndex('messages', 'peerId', conversationId).catch(() => []);
+    let changed = 0;
+    for (const message of messages) {
+        if (message.readAt || !message.deliveryConfirmed || message.deleted) continue;
+        if (!(typeof isOwnNode === 'function' ? isOwnNode(message.senderId) : message.senderId === state.myProfile.id)) continue;
+        const loaded = state.chats[conversationId]?.find(item => item.id === message.id);
+        if (loaded) loaded.readAt = readAt;
+        await persistChatMessage(conversationId, { ...message, ...(loaded || {}), readAt });
+        changed++;
+    }
+    if (changed && state.activeChatPeerId === conversationId) renderChatHistory();
+    return changed;
 }
 
 // Taucht eine eigene Put-Operation im Inventar des Peers auf, hat er die Nachricht sicher erhalten.

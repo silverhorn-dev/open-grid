@@ -248,6 +248,12 @@ window.onload = async () => {
         // Abgelaufene, unbestaetigte Nachrichten erneut zustellen (delivery.client.js): kurz nach dem Start, dann stuendlich.
         setTimeout(() => resendExpiredCacheMessages().catch(logBackgroundError('resendExpiredCacheMessages')), 30000);
         setInterval(() => resendExpiredCacheMessages().catch(logBackgroundError('resendExpiredCacheMessages')), 60 * 60 * 1000);
+        // Ankunftsbestaetigung ueber den Zwischenspeicher: solange die Seite sichtbar ist, alle 2 min nachfragen.
+        if (APP_ROLE !== 'core') {
+            setInterval(() => {
+                if (document.visibilityState === 'visible') checkCacheDeliveries().catch(logBackgroundError('checkCacheDeliveries'));
+            }, 2 * 60 * 1000);
+        }
         setInterval(() => rotatePrekeys().catch(logBackgroundError('rotatePrekeys')), 60 * 60 * 1000);
 
     } catch (error) {

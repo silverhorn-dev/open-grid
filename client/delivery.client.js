@@ -191,6 +191,8 @@ function expiredUnconfirmedMessages(messages, myId, now = Date.now()) {
 
 async function resendExpiredCacheMessages() {
     if (state.movedAway || !state.myProfile?.id) return 0;
+    // Erst fragen, was schon abgeholt wurde: das wird nicht neu gesendet.
+    await checkCacheDeliveries().catch(error => logDebug(`Cache delivery check failed: ${error.message}`));
     let sent = 0;
     for (const peerId of state.chatPeerIds || []) {
         if (isPeerBlocked(peerId)) continue;
@@ -206,7 +208,7 @@ async function resendExpiredCacheMessages() {
             await persistChatMessage(peerId, { ...message, cacheExpiresAt: undefined });
             await sendSecurePayload(peerId, { type: 'CHAT_OPERATION', operation: shared }, (path, details = {}) => {
                 if (path !== 'cache' || !details.expiresAt) return;
-                persistChatMessage(peerId, { ...message, cacheExpiresAt: details.expiresAt }).catch(logBackgroundError('resendExpiredCacheMessages'));
+                persistChatMessage(peerId, { ...message, cacheExpiresAt: details.expiresAt, ...(details.msgId ? { cacheMsgId: details.msgId } : {}) }).catch(logBackgroundError('resendExpiredCacheMessages'));
             });
             sent += 1;
         }
@@ -358,6 +360,50 @@ function handleP2PAck(peerId, operationId) {
     if (!pending || pending.peerId !== peerId) return;
     clearTimeout(pending.timer);
     delete state.pendingP2PAcks[operationId];
+    // Ankunftsbestaetigung: der Empfaenger hat die verschluesselte Nachricht angenommen (kein Lesen, kein Ping).
+    if (typeof operationId === 'string' && operationId.startsWith('put:') && typeof markMessageDelivered === 'function') {
+        const conversationId = typeof identityOf === 'function' ? identityOf(peerId) : peerId;
+        markMessageDelivered(conversationId, operationId.slice(4)).catch(logBackgroundError('handleP2PAck'));
+    }
+}
+
+// ----- Ankunftsbestaetigung ueber den Zwischenspeicher -----
+// Eigene Nachrichten, die ueber Pfad C gingen (`cacheMsgId`), beim Router nachfragen: abgeholt (Quittung) ->
+// angekommen; noch da -> warten; weg ohne Quittung -> verfallen, dann stellt resendExpiredCacheMessages neu zu.
+// So wird nach Ablauf der TTL nur neu gesendet, was wirklich nicht abgeholt wurde.
+const CACHE_STATUS_BATCH = 100;
+
+async function checkCacheDeliveries() {
+    if (!state.myProfile?.id || !state.routerAuthToken) return 0;
+    const pending = [];
+    for (const peerId of state.chatPeerIds || []) {
+        const messages = await getDatabaseRecordsByIndex('messages', 'peerId', peerId).catch(() => []);
+        messages.filter(message => typeof message.cacheMsgId === 'string' && !message.deliveryConfirmed && !message.deleted
+            && (typeof isOwnNode === 'function' ? isOwnNode(message.senderId) : message.senderId === state.myProfile.id))
+            .forEach(message => pending.push({ peerId, message }));
+        if (pending.length >= CACHE_STATUS_BATCH) break;
+    }
+    if (!pending.length) return 0;
+    const batch = pending.slice(0, CACHE_STATUS_BATCH);
+    const response = await fetch(`${API_BASE}/api/cache/status`, {
+        method: 'POST',
+        headers: peerAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ senderId: state.myProfile.id, msgIds: batch.map(entry => entry.message.cacheMsgId) })
+    }).catch(() => null);
+    if (!response?.ok) return 0;
+    const { statuses = {} } = await response.json().catch(() => ({}));
+    let confirmed = 0;
+    for (const { peerId, message } of batch) {
+        const entry = statuses[message.cacheMsgId];
+        if (entry?.status === 'delivered') {
+            await markMessageDelivered(peerId, message.id, entry.deliveredAt);
+            confirmed++;
+        } else if (entry?.status === 'gone' && !(message.cacheExpiresAt < Date.now())) {
+            // Vor der Zeit weg (z. B. vom Betreiber geleert) und ohne Quittung: wie verfallen behandeln.
+            await persistChatMessage(peerId, { ...message, cacheExpiresAt: Date.now() - 1 });
+        }
+    }
+    return confirmed;
 }
 
 async function handleMissingP2PAck(operationId) {
@@ -487,7 +533,9 @@ async function queuePayloadInCache(peerId, item) {
     if (!response.ok) throw new Error(`Cache API returned ${response.status}.`);
     item.cacheQueued = true;
     const queued = await response.json().catch(() => ({}));
-    if (item.onSent) item.onSent('cache', { expiresAt: queued.expiresAt });
+    // msgId: fuer die Ankunftsbestaetigung (checkCacheDeliveries); bei Buendeln die erste angenommene.
+    const msgId = queued.msgId || (Array.isArray(queued.results) ? queued.results.find(result => result?.msgId)?.msgId : undefined);
+    if (item.onSent) item.onSent('cache', { expiresAt: queued.expiresAt, msgId });
     return true;
 }
 

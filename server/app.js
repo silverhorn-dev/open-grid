@@ -1700,8 +1700,20 @@ export async function buildApp(options = {}) {
         const recipientId = store.getMessageRecipient(msgId);
         if (!recipientId) return reply.code(404).send({ error: 'Message not found' });
         if (!requirePeerAuth(request, reply, recipientId)) return;
-        const removed = store.deleteMessage(msgId);
+        // Abgeholt: der Absender bekommt eine Quittung (Ankunftsbestaetigung, POST /api/cache/status).
+        const removed = store.acknowledgeMessage(msgId, now());
         return { status: 'deleted', msgId, removed };
+    });
+
+    // Ankunftsbestaetigung fuer den Absender: Stand eigener Nachrichten im Zwischenspeicher (nur IDs).
+    app.post('/api/cache/status', async (request, reply) => {
+        const { senderId, msgIds } = request.body || {};
+        if (!isString(senderId, 200) || !Array.isArray(msgIds) || !msgIds.length || msgIds.length > 100 || !msgIds.every(id => isString(id, 200))) {
+            return reply.code(400).send({ error: 'Invalid request' });
+        }
+        if (!requirePeerAuth(request, reply, senderId)) return;
+        if (!allowRequest('cache', senderId, reply)) return;
+        return { statuses: store.cacheStatus(senderId, msgIds, now()) };
     });
 
     app.get('/api/chat-controls/:ownerId', async (request, reply) => {

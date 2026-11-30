@@ -1547,3 +1547,25 @@ test('path c bundles: one ciphertext for several recipients, each with its own r
         payload: { recipientIds: ['peer-g1', 'peer-g1'], senderId: 'peer-gs', ciphertextPayload: 'x' } });
     assert.equal(doubled.statusCode, 400);
 });
+
+test('delivery receipts: the sender learns whether a cached message was picked up, still waits, or expired', async () => {
+    await registerPeer('sender-r');
+    await registerPeer('recipient-r');
+    const post = () => app.inject({ method: 'POST', url: '/api/cache', headers: authHeaders('sender-r'), payload: { recipientId: 'recipient-r', senderId: 'sender-r', ciphertextPayload: 'abc', ivHex: '00', ttlHours: 1 } });
+    const first = (await post()).json();
+    const second = (await post()).json();
+    const status = ids => app.inject({ method: 'POST', url: '/api/cache/status', headers: authHeaders('sender-r'), payload: { senderId: 'sender-r', msgIds: ids } });
+    assert.deepEqual(Object.values((await status([first.msgId])).json().statuses).map(entry => entry.status), ['queued']);
+    // Empfaenger holt die erste ab.
+    assert.equal((await app.inject({ method: 'DELETE', url: `/api/cache/${first.msgId}`, headers: authHeaders('recipient-r') })).statusCode, 200);
+    const statuses = (await status([first.msgId, second.msgId, 'msg_unknown'])).json().statuses;
+    assert.equal(statuses[first.msgId].status, 'delivered');
+    assert.ok(Number.isFinite(statuses[first.msgId].deliveredAt));
+    assert.equal(statuses[second.msgId].status, 'queued');
+    assert.equal(statuses.msg_unknown.status, 'gone');
+    // Nur der Absender darf fragen; fremde IDs liefern nichts ueber andere.
+    assert.equal((await app.inject({ method: 'POST', url: '/api/cache/status', headers: authHeaders('recipient-r'), payload: { senderId: 'sender-r', msgIds: [first.msgId] } })).statusCode, 401);
+    const asRecipient = (await app.inject({ method: 'POST', url: '/api/cache/status', headers: authHeaders('recipient-r'), payload: { senderId: 'recipient-r', msgIds: [first.msgId] } })).json().statuses;
+    assert.equal(asRecipient[first.msgId].status, 'gone', 'receipts only for the sender');
+    assert.equal((await status([])).statusCode, 400);
+});

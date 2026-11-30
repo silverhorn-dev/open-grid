@@ -813,3 +813,7 @@
 - [x] S5 verweis statt bild (2026-11-21, nutzer: performance): nachricht traegt `ref` (`u`/`r` + hash des ausstellers bzw. routers + hochzaehlende nummer bzw. paket.stelle) + `sha256`; empfaenger holt das bild einmal (`STICKER_REQUEST`/`STICKER_RESPONSE` beim absender, paket-sticker vom router), prueft die pruefsumme und behaelt es (`media` `sticker_<id>`, liste `stickers-seen`, hoechstens 500); aeltere nachrichten mit bild gehen weiter; e2e `stickers`
 - offen: 18+ je einzelnem sticker im paket (jetzt nur je paket), sticker aus der kamera statt nur aus der galerie
 
+## T40 Ankunftsbestaetigung (nutzer 2026-11-30)
+- [x] kein lesen, kein ping: angekommen = P2P-ACK des empfaengers (`CHAT_OPERATION_ACK` -> `markMessageDelivered`) oder abgeholt aus dem zwischenspeicher (router-quittung `delivery_receipts` beim `DELETE /api/cache/:msgId`, absender fragt `POST /api/cache/status` -> delivered/queued/gone); anzeige an eigenen nachrichten: uhr (wartet), haken (gesendet), doppelhaken (angekommen); e2e `delivery-receipts`, test `server.test.js`
+- [x] TTL abgelaufen: vorher wurde jede unbestaetigte nachricht nach ablauf neu gesendet (abgeholt oder nicht, der empfaenger verwarf doppel); jetzt fragt `resendExpiredCacheMessages` zuerst den router -> abgeholte gelten als angekommen, nur verfallene (`gone` ohne quittung) gehen neu raus
+

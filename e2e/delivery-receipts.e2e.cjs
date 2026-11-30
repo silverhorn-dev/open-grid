@@ -1,0 +1,86 @@
+// End-to-End: Ankunftsbestaetigung (delivery.client.js, storage.js markMessageDelivered). (1) Direkt: Bob nimmt die
+// Nachricht per P2P an -> bei Alice "angekommen". (2) Bob offline: Nachricht liegt im Zwischenspeicher ("gesendet"),
+// Bob kommt zurueck und holt sie ab -> der Router hat eine Quittung, Alice sieht "angekommen" (ohne Lesebestaetigung).
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+
+const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:3000';
+
+async function waitFor(page, predicate, arg, timeout = 30000) {
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < timeout) {
+        if (await page.evaluate(predicate, arg).catch(() => false)) return;
+        await page.waitForTimeout(250);
+    }
+    throw new Error(`Timed out waiting for ${predicate}`);
+}
+
+async function main() {
+    if (process.env.MOBILE || process.env.OFFLINE) return;
+    const browser = await chromium.launch();
+    const pageErrors = [];
+    async function open(context, name, onboard) {
+        const page = await context.newPage();
+        page.on('pageerror', error => pageErrors.push(`[${name}] ${error.message}`));
+        await page.goto(`${BASE_URL}/`);
+        if (onboard) {
+            await page.waitForSelector('#complete-onboarding-btn', { state: 'visible', timeout: 20000 });
+            const input = page.locator('#onboarding-profile-form input').first();
+            await input.fill(name);
+            await input.dispatchEvent('change');
+            await page.click('#complete-onboarding-btn');
+        }
+        await waitFor(page, () => Boolean(state.ws && state.ws.readyState === 1 && state.myProfile.id));
+        await page.evaluate(() => setAppMode('chat'));
+        return page;
+    }
+    try {
+        const aliceContext = await browser.newContext({ locale: 'de-DE' });
+        const bobContext = await browser.newContext({ locale: 'de-DE' });
+        const alice = await open(aliceContext, 'Alice', true);
+        let bob = await open(bobContext, 'Bob', true);
+        const [aliceId, bobId] = await Promise.all([alice, bob].map(page => page.evaluate(() => state.myProfile.id)));
+        await bob.evaluate(async id => { await openChatWithPeer(id); document.getElementById('chat-input').value = 'hi'; await sendChatMessage(); }, aliceId);
+        await waitFor(alice, id => (state.chats[id] || []).length > 0, bobId);
+
+        // (1) Direkt.
+        await alice.evaluate(async id => { await openChatWithPeer(id); document.getElementById('chat-input').value = 'direkt'; await sendChatMessage(); }, bobId);
+        await waitFor(bob, id => (state.chats[id] || []).some(message => message.text === 'direkt'), aliceId);
+        await waitFor(alice, id => {
+            const message = (state.chats[id] || []).find(item => item.text === 'direkt');
+            return message?.deliveryConfirmed === true;
+        }, bobId);
+        await alice.evaluate(() => renderChatHistory());
+        assert.equal(await alice.evaluate(() => document.querySelectorAll('[data-delivery-state="delivered"]').length > 0), true, 'double check shown');
+
+        // (2) Bob offline: ueber den Zwischenspeicher.
+        await bob.close();
+        await waitFor(alice, id => !state.dataChannels[id] || state.dataChannels[id].readyState !== 'open', bobId, 30000);
+        await alice.evaluate(async id => { document.getElementById('chat-input').value = 'spaeter'; await sendChatMessage(); }, bobId);
+        await waitFor(alice, id => Boolean((state.chats[id] || []).find(item => item.text === 'spaeter')?.cacheMsgId), bobId, 40000);
+        const cacheMsgId = await alice.evaluate(id => state.chats[id].find(item => item.text === 'spaeter').cacheMsgId, bobId);
+        const status = () => alice.evaluate(async msgId => {
+            const response = await fetch('/api/cache/status', { method: 'POST', headers: peerAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ senderId: state.myProfile.id, msgIds: [msgId] }) });
+            return (await response.json()).statuses[msgId].status;
+        }, cacheMsgId);
+        assert.equal(await status(), 'queued');
+        assert.equal(await alice.evaluate(id => Boolean(state.chats[id].find(item => item.text === 'spaeter').deliveryConfirmed), bobId), false, 'not delivered while Bob is away');
+        // Bob kommt zurueck und holt ab.
+        bob = await open(bobContext, 'Bob', false);
+        await waitFor(bob, id => (state.chats[id] || []).some(message => message.text === 'spaeter'), aliceId, 40000);
+        for (let attempt = 0; attempt < 40 && (await status()) !== 'delivered'; attempt++) await alice.waitForTimeout(500);
+        assert.equal(await status(), 'delivered', 'router has a receipt for the sender');
+        await alice.evaluate(() => checkCacheDeliveries());
+        await waitFor(alice, id => state.chats[id].find(item => item.text === 'spaeter').deliveryConfirmed === true, bobId);
+
+        assert.deepEqual(pageErrors, [], `no uncaught page errors: ${pageErrors.join(' | ')}`);
+        console.log('E2E OK (delivery receipts)');
+    } finally {
+        await browser.close();
+    }
+}
+
+main().catch(error => {
+    console.error('E2E FAILED', error);
+    process.exit(1);
+});

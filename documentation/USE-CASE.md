@@ -1621,3 +1621,18 @@ Akzeptanzkriterien:
 - Pakete erscheinen in der App unter Sticker -> Pakete; 18+-Pakete nicht fuer
   unter 18. Entfernen nimmt sie aus der Auswahl, gesendete Sticker bleiben.
 
+## UC-93: Sehen, ob meine Nachricht angekommen ist
+
+Als Nutzerin moechte ich sehen, ob meine Nachricht beim anderen angekommen ist,
+ohne dass er eine Lesebestaetigung gibt.
+
+Akzeptanzkriterien:
+
+- Eigene Nachrichten zeigen eine Uhr (wartet auf Verbindung), einen Haken
+  (gesendet) oder einen Doppelhaken (angekommen).
+- Angekommen heisst: das Geraet des anderen hat sie direkt angenommen oder aus
+  dem Zwischenspeicher abgeholt; kein Lesen, kein zusaetzlicher Ping.
+- Der Router erfaehrt dafuer nur, dass eine Nachricht abgeholt wurde (wie bisher)
+  und haelt eine Quittung ohne Inhalt bis zu 7 Tage.
+- Nach Ablauf im Zwischenspeicher wird nur neu gesendet, was nicht abgeholt wurde.
+

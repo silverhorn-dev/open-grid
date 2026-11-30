@@ -2,7 +2,11 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 383 · 2026-11-25
+## Build 384 · 2026-11-30
+- Ankunftsbestätigung: an deinen Nachrichten zeigt eine Uhr „wartet“, ein Haken „gesendet“ und ein Doppelhaken „angekommen“; angekommen heißt, das Gerät des anderen hat sie angenommen (direkt oder aus dem Zwischenspeicher abgeholt), nicht gelesen
+- Nach Ablauf im Zwischenspeicher wird nur noch neu gesendet, was wirklich nicht abgeholt wurde
+
+## Build 383 · 2026-11-25 · `12d66cd`
 - Schutz vor Datenverlust: kann die App deine Daten beim Start gerade nicht lesen, richtet sie sich nicht mehr neu ein (das hätte überschrieben), sondern bietet „Neu laden“ an; die Geräte-ID ist doppelt gesichert und wird wiederhergestellt, wenn sie fehlt
 - Android-App 0.3.6: merkt sich bei jedem Start den Speicherstand (ohne Inhalte), damit sich ein Datenverlust im Debug-Log nachvollziehen lässt
 

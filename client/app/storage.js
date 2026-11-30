@@ -921,6 +921,19 @@ async function removeSnapFromOperation(messageId) {
     await persistChatOperation(operation);
 }
 
+// Ankunftsbestaetigung einer eigenen Nachricht (P2P-ACK oder Quittung des Zwischenspeichers).
+async function markMessageDelivered(peerId, messageId, deliveredAt = Date.now()) {
+    const stored = await databaseRequest('messages', 'readonly', store => store.get(messageId)).catch(() => null);
+    if (!stored || stored.deliveryConfirmed) return false;
+    if (!(typeof isOwnNode === 'function' ? isOwnNode(stored.senderId) : stored.senderId === state.myProfile.id)) return false;
+    const conversationId = stored.peerId || peerId;
+    const loaded = state.chats[conversationId]?.find(item => item.id === messageId);
+    if (loaded) Object.assign(loaded, { deliveryConfirmed: true, deliveredAt });
+    await persistChatMessage(conversationId, { ...stored, ...(loaded || {}), deliveryConfirmed: true, deliveredAt });
+    if (state.activeChatPeerId === conversationId) renderChatHistory();
+    return true;
+}
+
 // Taucht eine eigene Put-Operation im Inventar des Peers auf, hat er die Nachricht sicher erhalten.
 async function confirmDeliveredOperations(peerId, operationIds) {
     const messageIds = operationIds

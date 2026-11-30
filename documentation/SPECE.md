@@ -2735,3 +2735,17 @@ Nur Dating, aus per Standard (`VERIFY=on`). Plan und Phasen: `documentation/VERI
   Profil ja/nein, Anzahl Nachrichten, `navigator.storage.persisted()`, ggf. Problem. Die PWA zeigt die App-Ereignisse
   bei jedem Start im Debug-Log.
 
+## Ankunftsbestaetigung (`delivery.client.js`, `storage.js`, Board T40)
+
+- "Angekommen" (`deliveryConfirmed`, `deliveredAt`) = das Geraet des Empfaengers hat die Nachricht angenommen, kein
+  Lesen: P2P-`CHAT_OPERATION_ACK` (`handleP2PAck` -> `markMessageDelivered`), Inventar im Chat-Abgleich
+  (`confirmDeliveredOperations`) oder Quittung des Zwischenspeichers.
+- Zwischenspeicher: `DELETE /api/cache/:msgId` (Empfaenger holt ab) legt `delivery_receipts (msg_id, sender_id,
+  delivered_at, expires_at)` an (7 Tage, `RECEIPT_TTL_MS`). `POST /api/cache/status { senderId, msgIds[<=100] }`
+  (Bearer des Absenders, Rate-Limit `cache`) -> `{ statuses: { <msgId>: { status: 'delivered', deliveredAt } |
+  { status: 'queued', expiresAt } | { status: 'gone' } } }`, nur fuer eigene Nachrichten.
+- Der Absender merkt sich `cacheMsgId` (Antwort von `POST /api/cache`, bei Buendeln die erste) und fragt alle 2 min
+  (sichtbare Seite) bzw. vor dem stuendlichen Neusenden nach. `gone` vor Ablauf = wie verfallen. Neu gesendet werden
+  nur noch abgelaufene Nachrichten ohne Quittung.
+- Anzeige eigener Nachrichten: `pending` (Uhr, wartet auf Verbindung), `sent` (Haken), `delivered` (Doppelhaken).
+

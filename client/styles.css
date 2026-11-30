@@ -1765,3 +1765,14 @@ html {
     }
 }
 
+/* Ankunft eigener Nachrichten (chat.js deliveryState): wartet, gesendet, angekommen. */
+.delivery-state {
+    font-size: 0.6rem;
+    opacity: 0.7;
+}
+
+.delivery-state.is-delivered {
+    color: rgb(56 189 248);
+    opacity: 1;
+}
+

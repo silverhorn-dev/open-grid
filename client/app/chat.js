@@ -643,6 +643,8 @@ async function sendChatMessage(snapData = null, caption = '', album = null, secu
         if (deliveryPath === 'p2p') nudgeAwayPeer(peerId, message.scope === 'discovery' ? 'discovery' : 'chat');
         // Path C haelt die Nachricht nur bis zum Ablauf der Queue-TTL.
         if (deliveryPath === 'cache' && details.expiresAt) message.cacheExpiresAt = details.expiresAt;
+        // Fuer die Ankunftsbestaetigung (delivery.client.js checkCacheDeliveries).
+        if (deliveryPath === 'cache' && details.msgId) message.cacheMsgId = details.msgId;
         persistChatMessage(peerId, message).catch(error => logDebug(`Could not update chat message: ${error.message}`));
         if (peerId === state.activeChatPeerId) renderChatHistory();
     });
@@ -893,6 +895,18 @@ function renderChatHistory() {
         deliveryPath.className = 'debug-only';
         deliveryPath.textContent = message.deliveredVia;
         meta.append(status, deliveryPath);
+        // Eigene Nachrichten: wartet / gesendet / angekommen (kein Lesen, siehe deliveryState).
+        const delivery = isMine && !message.deleted ? deliveryState(message) : null;
+        if (delivery) {
+            const icon = document.createElement('i');
+            icon.className = `delivery-state is-${delivery} fa-solid ${delivery === 'delivered' ? 'fa-check-double' : delivery === 'sent' ? 'fa-check' : 'fa-clock'}`;
+            icon.dataset.deliveryState = delivery;
+            const label = delivery === 'delivered' ? t('chat.deliveryDelivered') : delivery === 'sent' ? t('chat.deliverySent') : t('chat.deliveryPending');
+            icon.title = label;
+            icon.setAttribute('aria-label', label);
+            icon.setAttribute('role', 'img');
+            meta.appendChild(icon);
+        }
         const deliveryHint = describePendingDelivery(message, isMine);
         if (deliveryHint) {
             const hint = document.createElement('span');
@@ -926,6 +940,15 @@ function renderChatHistory() {
     renderChatAllowance();
     // Mehrfachauswahl (chat-tools.js): Markierungen nach dem Neuaufbau wieder setzen.
     if (state.messageSelection && typeof renderMessageSelection === 'function') renderMessageSelection();
+}
+
+// Ankunft eigener Nachrichten: 'delivered' = Empfaenger hat sie angenommen (P2P-ACK, abgeholt aus dem
+// Zwischenspeicher oder im Chat-Abgleich gesehen), 'sent' = unterwegs (direkt gesendet oder im Zwischenspeicher),
+// 'pending' = wartet auf eine Verbindung.
+function deliveryState(message) {
+    if (message.deliveryConfirmed) return 'delivered';
+    if (message.deliveredVia === 'Pending' || message.deliveredVia === 'Establishing secure channel...') return 'pending';
+    return 'sent';
 }
 
 // Path C haelt Nachrichten nur bis zur Queue-TTL. Danach liefert erst der naechste direkte Chat-Sync aus.

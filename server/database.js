@@ -7,6 +7,9 @@ import { createAdminStore } from './admin-store.js';
 import { createGifStore } from './gifs.js';
 import { createStickerStore } from './stickers.js';
 
+// Quittungen fuer abgeholte Nachrichten (Ankunftsbestaetigung), so lange kann der Absender nachfragen.
+export const RECEIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
 const GRID_TTL_MS = 10 * 60 * 1000;
 const MIN_GRID_TTL_MS = 1 * 60 * 1000;
 const MAX_GRID_TTL_MS = 60 * 60 * 1000;
@@ -69,6 +72,15 @@ export function createStore(databasePath, { credentialRetentionDays = DEFAULT_CR
         );
         CREATE INDEX IF NOT EXISTS queued_messages_recipient_expires
             ON queued_messages (recipient_id, expires_at);
+
+        -- Ankunftsbestaetigung (Zwischenspeicher): vom Empfaenger abgeholte Nachricht -> Quittung fuer den Absender,
+        -- nur msg_id und Absender, nach RECEIPT_TTL_MS weg. Fehlt sie und die Nachricht ist weg, ist sie verfallen.
+        CREATE TABLE IF NOT EXISTS delivery_receipts (
+            msg_id TEXT PRIMARY KEY,
+            sender_id TEXT NOT NULL,
+            delivered_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL
+        );
 
         CREATE TABLE IF NOT EXISTS chat_controls (
             owner_id TEXT NOT NULL,
@@ -246,6 +258,11 @@ export function createStore(databasePath, { credentialRetentionDays = DEFAULT_CR
             ORDER BY rowid
         `),
         deleteMessage: database.prepare('DELETE FROM queued_messages WHERE msg_id = ?'),
+        findMessageSender: database.prepare('SELECT sender_id AS senderId FROM queued_messages WHERE msg_id = ?'),
+        insertReceipt: database.prepare('INSERT OR REPLACE INTO delivery_receipts (msg_id, sender_id, delivered_at, expires_at) VALUES (?, ?, ?, ?)'),
+        findReceipt: database.prepare('SELECT delivered_at AS deliveredAt FROM delivery_receipts WHERE msg_id = ? AND sender_id = ? AND expires_at > ?'),
+        findQueuedForSender: database.prepare('SELECT expires_at AS expiresAt FROM queued_messages WHERE msg_id = ? AND sender_id = ? AND expires_at > ?'),
+        deleteExpiredReceipts: database.prepare('DELETE FROM delivery_receipts WHERE expires_at <= ?'),
         queueUsage: database.prepare(`
             SELECT
                 COUNT(*) AS count,
@@ -432,6 +449,7 @@ export function createStore(databasePath, { credentialRetentionDays = DEFAULT_CR
         statements.deleteExpiredPeers.run(now);
         statements.deleteExpiredRemoved.run(now);
         statements.deleteExpiredMessages.run(now);
+        statements.deleteExpiredReceipts.run(now);
         if (now - lastRetentionSweep >= RETENTION_SWEEP_INTERVAL_MS) {
             lastRetentionSweep = now;
             removeStaleIdentities(now);
@@ -629,6 +647,28 @@ export function createStore(databasePath, { credentialRetentionDays = DEFAULT_CR
 
         deleteMessage(msgId) {
             return Number(statements.deleteMessage.run(msgId).changes);
+        },
+
+        // Empfaenger hat abgeholt: loeschen und dem Absender eine Quittung hinterlegen (nur IDs, kein Inhalt).
+        acknowledgeMessage(msgId, now = Date.now()) {
+            return transaction(() => {
+                const senderId = statements.findMessageSender.get(msgId)?.senderId || null;
+                const removed = Number(statements.deleteMessage.run(msgId).changes);
+                if (removed && senderId) statements.insertReceipt.run(msgId, senderId, now, now + RECEIPT_TTL_MS);
+                return removed;
+            });
+        },
+
+        // Stand eigener Nachrichten fuer den Absender: delivered (abgeholt), queued (liegt noch), gone (verfallen/unbekannt).
+        cacheStatus(senderId, msgIds, now = Date.now()) {
+            cleanup(now);
+            return Object.fromEntries(msgIds.map(msgId => {
+                const receipt = statements.findReceipt.get(msgId, senderId, now);
+                if (receipt) return [msgId, { status: 'delivered', deliveredAt: receipt.deliveredAt }];
+                const queued = statements.findQueuedForSender.get(msgId, senderId, now);
+                if (queued) return [msgId, { status: 'queued', expiresAt: queued.expiresAt }];
+                return [msgId, { status: 'gone' }];
+            }));
         },
 
         getMessageRecipient(msgId) {

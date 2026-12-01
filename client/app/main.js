@@ -146,6 +146,9 @@ window.onload = async () => {
             await loadChatSwipeCloseSetting();
             await loadTypingSetting();
             await loadReadReceiptSetting();
+            await renderBackupStatus();
+            // Erinnerung ans Backup (transfer.js), etwas nach dem Start.
+            setTimeout(() => maybeRemindBackup().catch(logBackgroundError('maybeRemindBackup')), 20000);
             await loadSnapPageSetting();
             await loadGifState();
             await loadReloadMode();

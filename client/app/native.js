@@ -4,7 +4,7 @@
 // Nachrichten sind JSON-Texte: Anfrage { v, id, type, data }, Antwort { v, id, ok, result | error },
 // Ereignis der App { v, event, data }. Die Liste muss zu android/.../Bridge.kt passen (Test prueft das).
 const NATIVE_PROTOCOL_VERSION = 1;
-const NATIVE_REQUEST_TYPES = ['capabilities', 'secureScreen', 'takeShare', 'notify', 'notifications', 'background', 'inbox', 'coreStatus', 'replyResult', 'recordAudio', 'note'];
+const NATIVE_REQUEST_TYPES = ['capabilities', 'secureScreen', 'takeShare', 'notify', 'notifications', 'background', 'inbox', 'coreStatus', 'replyResult', 'recordAudio', 'note', 'saveFile'];
 const NATIVE_EVENT_TYPES = ['shareReady', 'openChat', 'notificationReply'];
 const NOTIFICATION_REPLY_MAX_LENGTH = 2000;
 const NATIVE_CALL_TIMEOUT_MS = 10000;
@@ -277,3 +277,35 @@ function initNativeBridge() {
         })
         .catch(error => logDebug(`Native capabilities failed: ${error.message}`));
 }
+
+// ----- Dateien speichern (Bilder, Videos, Backup) -----
+// Im Browser ein normaler Download; in der App kann die WebView Blob-Downloads nicht, dort oeffnet die App
+// "Speichern unter" (Bridge saveFile). true = gespeichert bzw. Download angestossen.
+const SAVE_FILE_TIMEOUT_MS = 10 * 60 * 1000;
+
+async function saveFileToDevice(blob, fileName) {
+    if (!blob) return false;
+    if (isNativeApp() && nativeBridge.capabilities?.saveFile === true) {
+        const base64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+            reader.onerror = () => reject(reader.error || new Error('File not readable'));
+            reader.readAsDataURL(blob);
+        });
+        const result = await nativeCall('saveFile', { name: fileName, mime: blob.type || 'application/octet-stream', base64 }, SAVE_FILE_TIMEOUT_MS).catch(error => {
+            logDebug(`Save file failed: ${error.message}`);
+            return null;
+        });
+        return result?.saved === true;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return true;
+}
+

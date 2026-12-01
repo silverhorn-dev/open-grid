@@ -1639,3 +1639,21 @@ Akzeptanzkriterien:
   Chat geoeffnet hat (Lesebestaetigung). Lesebestaetigungen lassen sich
   ausschalten; dann sende und sehe ich keine.
 
+## UC-94: Backup erstellen und nach Datenverlust einspielen
+
+Als Nutzer moechte ich meine Daten sichern und nach einem Verlust (Geraet weg,
+App-Daten geloescht) mit meinen Kontakten weiterchatten.
+
+Akzeptanzkriterien:
+
+- Unter Einstellungen -> Medien erstellt "Backup erstellen" eine mit Passwort
+  verschluesselte Datei; in der App oeffnet sich "Speichern unter". Erstellen
+  aendert nichts am Geraet. Die Karte zeigt das Datum des letzten Backups.
+- Beim Einrichten spiele ich das Backup ein ("Backup einspielen ..."): Profil,
+  Chats, Kontakte, Alben und Einstellungen sind wieder da.
+- Meine Kontakte ziehen den Chat automatisch auf das neue Geraet um (signierte
+  Vollmacht im Backup, ein Jahr gueltig); Nachrichten seit dem Backup kommen
+  per Chat-Abgleich von ihnen nach, soweit sie sie noch haben.
+- Ist das letzte Backup ueber 30 Tage alt (oder gibt es keins) und ich habe
+  Chats, erinnert die App hoechstens einmal pro Woche.
+

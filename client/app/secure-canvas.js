@@ -160,12 +160,6 @@ async function shareCanvasImage(canvas, fileName) {
 function downloadCanvasImage(canvas, fileName) {
     if (!canvas?.width) return;
     canvas.toBlob(blob => {
-        if (!blob) return;
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = fileName;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (blob) saveFileToDevice(blob, fileName).catch(logBackgroundError('downloadCanvasImage'));
     }, 'image/jpeg', 0.92);
 }

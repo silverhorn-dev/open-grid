@@ -86,6 +86,17 @@ class MainActivity : ComponentActivity(), Bridge.Handler {
         callback.invoke(requestOrigin, granted.values.any { it }, false)
     }
 
+    // "Speichern unter" (Bridge saveFile): Inhalt bis zur Auswahl im Speicher, dann in die gewaehlte Datei.
+    private var pendingSave: Pair<ByteArray, (Boolean) -> Unit>? = null
+    private val documentSaver = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val (bytes, done) = pendingSave ?: return@registerForActivityResult
+        pendingSave = null
+        val uri = result.data?.data
+        if (result.resultCode != RESULT_OK || uri == null) return@registerForActivityResult done(false)
+        val saved = runCatching { contentResolver.openOutputStream(uri)?.use { it.write(bytes) } != null }.getOrDefault(false)
+        done(saved)
+    }
+
     private val fileChooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val callback = fileCallback ?: return@registerForActivityResult
         fileCallback = null
@@ -497,6 +508,18 @@ class MainActivity : ComponentActivity(), Bridge.Handler {
     }
 
     @SuppressLint("BatteryLife")
+    override fun saveDocument(name: String, mime: String, bytes: ByteArray, done: (Boolean) -> Unit) {
+        pendingSave?.second?.invoke(false)
+        pendingSave = Pair(bytes, done)
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE, name)
+        try {
+            documentSaver.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            pendingSave = null
+            done(false)
+        }
+    }
+
     override fun requestMicrophonePermission(done: (Boolean) -> Unit) {
         if (hasPermission(Manifest.permission.RECORD_AUDIO)) return done(true)
         microphoneCallback?.invoke(false)

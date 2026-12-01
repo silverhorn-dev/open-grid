@@ -11,6 +11,8 @@
 //   4. Die alte Kopie sperrt sich, wenn sie die Ansage bekommt: nur noch lesen, kein Senden, kein Signaling.
 // Der Router sieht dabei nur normales E2E-Chiffrat mit Routing-IDs.
 const MOVE_DELEGATION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+// Backup (transfer.js): eine Sicherung darf aelter sein, die Vollmacht darin gilt darum ein Jahr.
+const BACKUP_DELEGATION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const MOVED_AWAY_RECORD_ID = 'moved-away';
 // Wartezeit, bevor die alte ID beim Router stillgelegt wird, falls die alte Kopie nicht direkt erreicht wurde.
 const MOVE_RETIRE_DELAY_MS = 30000;
@@ -37,7 +39,7 @@ async function verifyMoveText(text, signature, publicJwk) {
 }
 
 // ----- 1. Alte Kopie: Vollmacht beim Export -----
-async function createMoveDelegation() {
+async function createMoveDelegation(ttlMs = MOVE_DELEGATION_TTL_MS) {
     if (!state.myKeys?.ecdsaKeyPair?.privateKey) return null;
     const delegate = await window.crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
     const now = Date.now();
@@ -46,7 +48,7 @@ async function createMoveDelegation() {
         from: state.myProfile.id,
         delegate: await window.crypto.subtle.exportKey('jwk', delegate.publicKey),
         createdAt: now,
-        expiresAt: now + MOVE_DELEGATION_TTL_MS
+        expiresAt: now + ttlMs
     });
     return {
         delegation,

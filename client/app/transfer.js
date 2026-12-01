@@ -74,7 +74,7 @@ async function unsealTransferRecord(storeName, record) {
     return record;
 }
 
-async function collectTransferBundle() {
+async function collectTransferBundle({ backup = false } = {}) {
     const stores = {};
     let skipped = 0;
     for (const storeName of TRANSFER_STORES) {
@@ -103,7 +103,8 @@ async function collectTransferBundle() {
         stores,
         local,
         // Vollmacht fuer den signierten Umzug (move.js) und eigene Sperren (beim Router unter der alten ID).
-        move: typeof createMoveDelegation === 'function' ? await createMoveDelegation() : null,
+        move: typeof createMoveDelegation === 'function' ? await createMoveDelegation(backup ? BACKUP_DELEGATION_TTL_MS : undefined) : null,
+        ...(backup ? { backup: true } : {}),
         blocked: typeof blockedPeerIds === 'function' ? blockedPeerIds() : [],
         // Zum Stilllegen der alten ID beim Router nach dem Umzug (move.js); reist nur verschluesselt.
         routerToken: state.routerAuthToken || window.localStorage.getItem('opengrid-router-auth-token') || null
@@ -148,10 +149,10 @@ async function transferKeyFromPassword(password, salt, iterations = TRANSFER_PBK
 }
 
 // ----- Datei -----
-async function createTransferFile(password) {
+async function createTransferFile(password, { backup = false } = {}) {
     const salt = window.crypto.getRandomValues(new Uint8Array(16));
     const key = await transferKeyFromPassword(password, salt);
-    const bundle = await collectTransferBundle();
+    const bundle = await collectTransferBundle({ backup });
     const sealed = await sealTransferBundle(bundle, key);
     const file = {
         format: TRANSFER_FILE_FORMAT,
@@ -394,13 +395,8 @@ function openTransferExport() {
         button.textContent = t('transfer.working');
         try {
             const { blob, skipped } = await createTransferFile(password);
-            const link = document.createElement('a');
-            link.href = URL.createObjectURL(blob);
-            link.download = `opengrid-${new Date().toISOString().slice(0, 10)}.opengrid`;
-            document.body.append(link);
-            link.click();
-            link.remove();
-            setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+            // In der App ueber "Speichern unter" (native.js), im Browser als Download.
+            await saveFileToDevice(blob, `opengrid-${new Date().toISOString().slice(0, 10)}.opengrid`);
             if (skipped) logDebug(`Transfer export skipped ${skipped} unreadable record(s).`);
             showToast(t('transfer.fileCreated'), 'success');
             closeMediaModal();
@@ -516,3 +512,86 @@ function openTransferImport(prefilledCode = '') {
         }
     };
 }
+
+// ================= BACKUP (T38, Nutzer 2026-11-25) =================
+// Eine Sicherung ist ein Umzug in eine Datei: alle Daten, mit Passwort verschluesselt, dazu eine Vollmacht (1 Jahr) fuer
+// einen Delegations-Schluessel (move.js). Spielt man sie nach einem Datenverlust auf einem Geraet ein (Import beim
+// Einrichten), verkuendet dieses Geraet den Kontakten den Wechsel; Chats, Freunde und Alben laufen weiter. Neuere
+// Nachrichten holt der Chat-Abgleich von den Kontakten zurueck, soweit sie sie noch haben. Das Erstellen aendert nichts.
+const BACKUP_RECORD_ID = 'backup-last';
+const BACKUP_REMIND_RECORD_ID = 'backup-reminded';
+const BACKUP_REMIND_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
+const BACKUP_REMIND_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
+
+async function lastBackupAt() {
+    const record = await databaseRequest('keys', 'readonly', store => store.get(BACKUP_RECORD_ID)).catch(() => null);
+    return Number(record?.at) || null;
+}
+
+async function renderBackupStatus() {
+    const output = document.getElementById('backup-last');
+    if (!output) return;
+    const at = await lastBackupAt();
+    output.textContent = at ? t('backup.lastAt', { date: new Date(at).toLocaleDateString(i18nLocale()) }) : t('backup.never');
+    output.classList.toggle('text-amber-400', !at || Date.now() - at > BACKUP_REMIND_AFTER_MS);
+}
+
+function openBackupExport() {
+    const content = openMediaModal(t('backup.title'));
+    const box = document.createElement('div');
+    box.id = 'backup-export';
+    box.className = 'space-y-3';
+    const error = document.createElement('p');
+    error.className = 'hidden text-xs text-red-300';
+    const button = transferButton('backup-create-btn', t('backup.create'));
+    box.append(
+        transferNote(t('backup.intro')),
+        transferPasswordField('backup-password', t('transfer.password')),
+        transferPasswordField('backup-password-repeat', t('transfer.passwordRepeat')),
+        transferNote(t('backup.warning'), 'amber'),
+        error,
+        button
+    );
+    content.appendChild(box);
+    button.onclick = async () => {
+        const password = document.getElementById('backup-password').value;
+        if (password.length < TRANSFER_MIN_PASSWORD) return transferError(error, t('transfer.passwordTooShort', { count: TRANSFER_MIN_PASSWORD }));
+        if (password !== document.getElementById('backup-password-repeat').value) return transferError(error, t('transfer.passwordsDiffer'));
+        transferError(error, '');
+        button.disabled = true;
+        button.textContent = t('transfer.working');
+        try {
+            const { blob, skipped } = await createTransferFile(password, { backup: true });
+            if (skipped) logDebug(`Backup skipped ${skipped} unreadable record(s).`);
+            const saved = await saveFileToDevice(blob, `opengrid-backup-${new Date().toISOString().slice(0, 10)}.opengrid`);
+            if (!saved) {
+                transferError(error, t('backup.notSaved'));
+                button.disabled = false;
+                button.textContent = t('backup.create');
+                return;
+            }
+            await putDatabaseRecord('keys', { id: BACKUP_RECORD_ID, at: Date.now() });
+            await renderBackupStatus();
+            showToast(t('backup.created'), 'success');
+            closeMediaModal();
+        } catch (failure) {
+            logDebug(`Backup failed: ${failure.message}`);
+            transferError(error, t('transfer.exportFailed'));
+            button.disabled = false;
+            button.textContent = t('backup.create');
+        }
+    };
+}
+
+// Erinnerung: hat man Chats und das letzte Backup ist ueber 30 Tage her (oder es gab keins), hoechstens einmal pro Woche.
+async function maybeRemindBackup(now = Date.now()) {
+    if (APP_ROLE === 'core' || !(state.chatPeerIds || []).length) return false;
+    const at = await lastBackupAt();
+    if (at && now - at < BACKUP_REMIND_AFTER_MS) return false;
+    const reminded = await databaseRequest('keys', 'readonly', store => store.get(BACKUP_REMIND_RECORD_ID)).catch(() => null);
+    if (Number(reminded?.at) && now - reminded.at < BACKUP_REMIND_EVERY_MS) return false;
+    await putDatabaseRecord('keys', { id: BACKUP_REMIND_RECORD_ID, at: now });
+    showToast(at ? t('backup.remindOld') : t('backup.remindNever'), 'info');
+    return true;
+}
+

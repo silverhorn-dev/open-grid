@@ -2754,3 +2754,12 @@ Nur Dating, aus per Standard (`VERIFY=on`). Plan und Phasen: `documentation/VERI
   gleich mit. Gegenseitig: `keys` `read-receipts` (Standard `CLIENT_DEFAULTS.readReceipts`, an); aus = `read: false` im
   Ping und keine blaue Anzeige.
 
+## Backup (`transfer.js`, `move.js`) und Dateien speichern (`native.js`)
+
+- Backup = Umzugsdatei (`createTransferFile(password, { backup: true })`, PBKDF2 + AES-GCM wie beim Umzug), Buendel mit
+  `backup: true` und Vollmacht `move.delegation` mit `expiresAt = createdAt + 365 Tage` (`BACKUP_DELEGATION_TTL_MS`; der
+  Umzug bleibt bei 30 Tagen). Weder Kontakte noch Router erzwingen eine Hoechstdauer, nur `expiresAt > jetzt`.
+  Einspielen = normaler Umzugs-Import. `keys` `backup-last { at }`, `backup-reminded { at }`.
+- `saveFileToDevice(blob, name)`: Browser = Download-Link; App (`capabilities.saveFile`) = Bruecke
+  `saveFile { name, mime, base64 }` -> `ACTION_CREATE_DOCUMENT`, Antwort `{ saved }`.
+

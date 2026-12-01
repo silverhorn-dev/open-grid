@@ -2,7 +2,11 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 387 · 2026-12-01
+## Build 388 · 2026-12-01
+- Backup: unter Einstellungen → Medien „Backup erstellen“ sichert alle Daten als Datei mit Passwort; nach einem Datenverlust beim Einrichten „Backup einspielen“, deine Kontakte erkennen dich weiter, neuere Nachrichten kommen von ihnen nach. Erinnerung, wenn das letzte Backup über 30 Tage alt ist
+- Behoben (Android-App 0.3.7): Bilder, Videos und Umzugsdateien ließen sich in der App nicht speichern; jetzt öffnet sich „Speichern unter“
+
+## Build 387 · 2026-12-01 · `1ca1360`
 - Senden ohne Warten: Snap-Kamera, Bildauswahl und Videos schließen sofort; bis die Nachricht fertig vorbereitet ist, steht sie mit einer Uhr im Chat, danach zeigen die Haken den Stand
 - Behoben: bei mehreren Bildern aus der Galerie konnten sie im falschen Chat landen, wenn man währenddessen den Chat wechselte
 

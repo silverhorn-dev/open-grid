@@ -213,12 +213,7 @@ function saveViewerVideo() {
     if (document.getElementById('video-viewer-save')?.classList.contains('hidden')) return;
     const file = videoViewerFile();
     if (!file) return;
-    const url = URL.createObjectURL(file);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = file.name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveFileToDevice(file, file.name).catch(logBackgroundError('saveViewerVideo'));
 }
 
 async function shareViewerVideo() {

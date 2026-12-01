@@ -29,13 +29,15 @@ class Bridge(
         fun askBatteryExemption()
         // Mikrofon fuer Sprachnachrichten (VoiceRecorder); Ergebnis spaeter ueber `done`.
         fun requestMicrophonePermission(done: (Boolean) -> Unit)
+        // Datei speichern ("Speichern unter" des Systems): Bilder, Videos, Backup. done(true) = gespeichert.
+        fun saveDocument(name: String, mime: String, bytes: ByteArray, done: (Boolean) -> Unit)
     }
 
     companion object {
         const val PROTOCOL = 1
         const val OBJECT_NAME = "OpenGridNative"
         // Muss zu NATIVE_REQUEST_TYPES / NATIVE_EVENT_TYPES in client/app/native.js passen (test/android-app.test.js).
-        val REQUEST_TYPES = listOf("capabilities", "secureScreen", "takeShare", "notify", "notifications", "background", "inbox", "coreStatus", "replyResult", "recordAudio", "note")
+        val REQUEST_TYPES = listOf("capabilities", "secureScreen", "takeShare", "notify", "notifications", "background", "inbox", "coreStatus", "replyResult", "recordAudio", "note", "saveFile")
         val EVENT_TYPES = listOf("shareReady", "openChat", "notificationReply")
 
         fun install(webView: WebView, bridge: Bridge): Boolean {
@@ -133,6 +135,15 @@ class Bridge(
                     reply(true, null)
                 }
                 "recordAudio" -> handleRecordAudio(data?.optString("action").orEmpty(), reply)
+                // Datei speichern: die WebView laedt Blob-Downloads nicht selbst, darum ueber den System-Dialog.
+                "saveFile" -> {
+                    val activity = handler ?: return reply(false, "No window")
+                    val name = data?.optString("name").orEmpty().replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "opengrid" }
+                    val mime = data?.optString("mime").orEmpty().takeIf { Regex("^[a-z]+/[a-z0-9.+-]+$").matches(it) } ?: "application/octet-stream"
+                    val bytes = android.util.Base64.decode(data?.optString("base64").orEmpty(), android.util.Base64.DEFAULT)
+                    if (bytes.isEmpty()) return reply(false, "Empty file")
+                    activity.saveDocument(name, mime, bytes) { saved -> reply(true, JSONObject().put("saved", saved)) }
+                }
                 // Kurze Diagnose-Notiz der PWA (Start mit Speicherstand), ueberlebt einen Verlust der WebView-Daten.
                 "note" -> {
                     CrashLog.event(appContext, data?.optString("text").orEmpty().take(200))
@@ -204,6 +215,7 @@ class Bridge(
         .put("core", true)
         // Sprachnachrichten nimmt die App selbst auf (WebView-Mikrofon beendet den Renderer, VoiceRecorder.kt).
         .put("audioRecorder", true)
+        .put("saveFile", true)
         .put("rendererGone", CrashLog.last(appContext) ?: JSONObject.NULL)
         .put("nativeEvents", CrashLog.events(appContext))
 

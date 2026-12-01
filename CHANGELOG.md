@@ -2,7 +2,11 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 389 · 2026-12-01
+## Build 390 · 2026-12-01
+- Medien im Hintergrund: Videos, Bilder in voller Qualität und geteilte Alben holt dein Gerät direkt vom Absender, sobald er online ist, auch in der Android-App im Hintergrund; so sind sie schon da, wenn du den Chat öffnest (abschaltbar unter Einstellungen → Medien)
+- Behoben: nach dem Neuladen musste die App-Sperre erneut entsperrt werden
+
+## Build 389 · 2026-12-01 · `be14992`
 - App-Sperre: unter Einstellungen → Privatsphäre mit PIN sperren, auf Wunsch mit Fingerabdruck/Gesicht entsperren; sperrt beim Öffnen und nach einer wählbaren Zeit im Hintergrund, nach mehreren falschen PINs wird es langsamer (Android-App 0.3.8)
 - Nach dem Einspielen eines Backups oder einem Umzug muss das Profilbild neu verifiziert werden
 

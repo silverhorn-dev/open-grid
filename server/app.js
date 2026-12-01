@@ -86,6 +86,8 @@ const CLIENT_DEFAULT_RULES = {
     typingIndicator: 'boolean',
     // Lesebestaetigungen (gegenseitig, aus dem Oeffnen des Chats), Standard an.
     readReceipts: 'boolean',
+    // Medien im Hintergrund vorladen (prefetch.js), Standard an.
+    mediaPrefetch: 'boolean',
     // "Nur verifizierte Profile duerfen mir schreiben" (Dating, verify.js), Standard aus.
     chatVerifiedOnly: 'boolean',
     chatPagesByDay: 'boolean',
@@ -227,6 +229,7 @@ const clientAssetFiles = [
     'app/stickers.js',
     'app/sticker-editor.js',
     'app/app-lock.js',
+    'app/prefetch.js',
     'app/sticker-worker.js',
     'app/media-rights.js',
     'app/albums.js',

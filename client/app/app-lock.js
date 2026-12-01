@@ -14,6 +14,36 @@ const APP_LOCK_FREE_ATTEMPTS = 5;
 const APP_LOCK_FIRST_WAIT_MS = 30000;
 const APP_LOCK_MAX_WAIT_MS = 15 * 60000;
 const appLock = { config: null, locked: false, entry: '', hiddenAt: null, fails: { count: 0, until: 0 }, waitTimer: null };
+// Entsperrt in dieser Sitzung (Nutzer 2026-12-01: Neuladen soll nicht erneut sperren). sessionStorage ueberlebt das
+// Neuladen derselben Seite, nicht das Schliessen der App/des Tabs. Dazu, seit wann die Seite unsichtbar ist.
+const APP_LOCK_SESSION_KEY = 'opengrid-app-unlocked';
+const APP_LOCK_HIDDEN_KEY = 'opengrid-app-hidden-at';
+
+function sessionValue(key) {
+    try {
+        return window.sessionStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+function setSessionValue(key, value) {
+    try {
+        if (value === null) window.sessionStorage.removeItem(key);
+        else window.sessionStorage.setItem(key, String(value));
+    } catch {
+        // Ohne sessionStorage sperrt jeder Start.
+    }
+}
+
+// Beim Start sperren? Nicht, wenn in dieser Sitzung schon entsperrt und seitdem nicht laenger als die eingestellte
+// Zeit im Hintergrund (Neuladen, Seitenwechsel ohne Verlassen der App).
+function appLockNeededAtStart(now = Date.now()) {
+    if (sessionValue(APP_LOCK_SESSION_KEY) !== '1') return true;
+    const hiddenAt = Number(sessionValue(APP_LOCK_HIDDEN_KEY)) || 0;
+    if (!hiddenAt) return false;
+    return now - hiddenAt >= (APP_LOCK_DELAYS[appLock.config?.delay] ?? 0);
+}
 
 function appLockEnabled() {
     return Boolean(appLock.config?.hash) && APP_ROLE !== 'core';
@@ -45,7 +75,8 @@ async function loadAppLock() {
     const fails = await databaseRequest('keys', 'readonly', store => store.get(APP_LOCK_FAILS_RECORD_ID)).catch(() => null);
     appLock.fails = { count: Number(fails?.count) || 0, until: Number(fails?.until) || 0 };
     renderAppLockSettings();
-    if (appLockEnabled()) lockApp();
+    if (appLockEnabled() && appLockNeededAtStart()) lockApp();
+    setSessionValue(APP_LOCK_HIDDEN_KEY, null);
 }
 
 async function saveAppLock(config) {
@@ -64,6 +95,7 @@ function lockApp() {
     if (!appLockEnabled()) return;
     appLock.locked = true;
     appLock.entry = '';
+    setSessionValue(APP_LOCK_SESSION_KEY, null);
     document.body.classList.add('app-locked');
     document.getElementById('app-lock-screen')?.classList.remove('hidden');
     renderAppLockScreen();
@@ -74,6 +106,7 @@ function lockApp() {
 function unlockApp() {
     appLock.locked = false;
     appLock.entry = '';
+    setSessionValue(APP_LOCK_SESSION_KEY, '1');
     appLock.fails = { count: 0, until: 0 };
     saveAppLockFails();
     document.body.classList.remove('app-locked');
@@ -85,16 +118,26 @@ function appLockVisibilityChanged(visible, now = Date.now()) {
     if (!appLockEnabled()) return;
     if (!visible) {
         appLock.hiddenAt = appLock.hiddenAt || now;
+        // Fuer ein Neuladen waehrend der Pause (das Neuladen selbst macht die Seite kurz unsichtbar: zaehlt nur ueber der Zeit).
+        if (!sessionValue(APP_LOCK_HIDDEN_KEY)) setSessionValue(APP_LOCK_HIDDEN_KEY, appLock.hiddenAt);
         // "Sofort": schon beim Verlassen sperren, damit der App-Wechsler nichts zeigt.
         if (appLock.config.delay === 'now') lockApp();
         return;
     }
     const hiddenAt = appLock.hiddenAt;
     appLock.hiddenAt = null;
+    setSessionValue(APP_LOCK_HIDDEN_KEY, null);
     if (!appLock.locked && hiddenAt && now - hiddenAt >= (APP_LOCK_DELAYS[appLock.config.delay] ?? 0)) lockApp();
 }
 
-document.addEventListener('visibilitychange', () => appLockVisibilityChanged(document.visibilityState === 'visible'));
+// Neuladen/Verlassen der Seite macht sie kurz unsichtbar: das ist kein Verlassen der App (sonst sperrt jedes Neuladen).
+let appLockUnloading = false;
+window.addEventListener('pagehide', () => { appLockUnloading = true; });
+window.addEventListener('beforeunload', () => { appLockUnloading = true; });
+document.addEventListener('visibilitychange', () => {
+    if (appLockUnloading) return;
+    appLockVisibilityChanged(document.visibilityState === 'visible');
+});
 
 function renderAppLockScreen() {
     const dots = document.getElementById('app-lock-dots');

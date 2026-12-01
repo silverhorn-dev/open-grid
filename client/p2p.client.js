@@ -458,6 +458,9 @@ function handlePeerCameOnline(peerId) {
     const needsConnection = Boolean(state.secureMessageQueues[peerId]?.length) || state.activeChatPeerId === peerId;
     if (needsConnection && state.dataChannels[peerId]?.readyState !== 'open' && !isPeerBlocked(peerId)) {
         initiateP2PConnection(peerId).catch(logBackgroundError('handlePeerCameOnline'));
+    } else if (typeof prefetchWhenOnline === 'function') {
+        // Fehlen noch Medien von ihm (Originale, Albumbilder): jetzt holen (prefetch.js).
+        prefetchWhenOnline(peerId).catch(logBackgroundError('handlePeerCameOnline'));
     }
 }
 
@@ -743,6 +746,8 @@ async function deriveSessionKey(peerId, publicJwk, profileSigningKey, { ephemera
     pushAlbumKeysToPeer(peerId).catch(logBackgroundError('deriveSessionKey'));
     pushStatusesToPeer(peerId).catch(logBackgroundError('deriveSessionKey'));
     requestMissingOriginals(peerId).catch(logBackgroundError('deriveSessionKey'));
+    // Alben dieses Besitzers vorladen (nur verschluesselt, zaehlt keine Ansicht; prefetch.js).
+    if (typeof prefetchAlbumsFrom === 'function') prefetchAlbumsFrom(peerId).catch(logBackgroundError('deriveSessionKey'));
     await beginChatSync(peerId);
     await flushSecureMessageQueue(peerId);
 }

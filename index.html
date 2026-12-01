@@ -1067,6 +1067,14 @@
                     </div>
                 </div>
 
+                <!-- Medien vorladen (prefetch.js) -->
+                <div class="settings-card" data-settings-tab="media">
+                    <label class="setting-row">
+                        <span class="setting-text"><span data-i18n="prefetch.title" class="setting-title">Medien im Hintergrund laden</span><span data-i18n="prefetch.description" class="setting-desc">Videos, Bilder in voller Qualität und Albumbilder werden direkt vom Absender geholt, sobald er online ist, damit sie da sind, wenn du den Chat öffnest. Nicht im Datensparmodus.</span></span>
+                        <input type="checkbox" role="switch" id="media-prefetch-toggle" checked data-change="updatePrefetchSetting" data-args='["$checked"]' class="switch">
+                    </label>
+                </div>
+
                 <!-- Backup (transfer.js): alle Daten als verschluesselte Datei, Einspielen ueber den Import beim Einrichten -->
                 <div class="settings-card" data-settings-tab="media">
                     <h3 class="settings-card-title"><i class="fa-solid fa-floppy-disk text-emerald-400"></i> <span data-i18n="backup.cardTitle">Backup</span></h3>
@@ -1613,6 +1621,7 @@
     <script src="/client/app/stickers.js?v={{assetVersion}}"></script>
     <script src="/client/app/sticker-editor.js?v={{assetVersion}}"></script>
     <script src="/client/app/app-lock.js?v={{assetVersion}}"></script>
+    <script src="/client/app/prefetch.js?v={{assetVersion}}"></script>
     <script src="/client/app/core-link.js?v={{assetVersion}}"></script>
     <script src="/client/app/devices.js?v={{assetVersion}}"></script>
     <script src="/client/app/install-guide.js?v={{assetVersion}}"></script>

@@ -148,6 +148,7 @@ window.onload = async () => {
             await loadChatSwipeCloseSetting();
             await loadTypingSetting();
             await loadReadReceiptSetting();
+            await loadPrefetchSetting();
             await renderBackupStatus();
             await remindVerifyAfterImport().catch(logBackgroundError('remindVerifyAfterImport'));
             // Erinnerung ans Backup (transfer.js), etwas nach dem Start.

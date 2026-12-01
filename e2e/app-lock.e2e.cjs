@@ -55,6 +55,12 @@ async function main() {
         await typePin('1234');
         await waitFor(page, () => document.getElementById('app-lock-screen').classList.contains('hidden'));
 
+        // Neuladen nach dem Entsperren: nicht erneut gesperrt (gleiche Sitzung), auch mit "sofort".
+        await page.reload();
+        await waitFor(page, () => Boolean(state.myProfile?.id && typeof appLockEnabled === 'function' && appLockEnabled()), undefined, 30000);
+        await page.waitForTimeout(800);
+        assert.equal(await locked(), false, 'reload in the same session stays unlocked');
+
         // "Sofort": beim Verlassen gesperrt (App-Ereignis bzw. visibilitychange).
         await page.evaluate(() => appLockVisibilityChanged(false));
         assert.equal(await locked(), true, 'locked when leaving');

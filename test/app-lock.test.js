@@ -8,7 +8,7 @@ import vm from 'node:vm';
 function load() {
     const context = vm.createContext({
         TextEncoder, Uint8Array, Math, Date, Number, String, Object, Promise, setTimeout, clearTimeout,
-        window: { atob, btoa, crypto: webcrypto },
+        window: { atob, btoa, crypto: webcrypto, addEventListener: () => {} },
         document: { addEventListener: () => {}, getElementById: () => null, body: { classList: { add() {}, remove() {} } } },
         APP_ROLE: 'full'
     });

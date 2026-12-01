@@ -2774,6 +2774,25 @@ Nur Dating, aus per Standard (`VERIFY=on`). Plan und Phasen: `documentation/VERI
 - Biometrie: App = Bruecke `biometric { action: 'available' | 'authenticate', title, cancel }` -> `BiometricPrompt`
   (BIOMETRIC_WEAK, Ausweichknopf "PIN verwenden"); Browser = Plattform-Passkey (`navigator.credentials`, userVerification
   required, nur lokal geprueft, `passkeyId`).
+- Neuladen sperrt nicht erneut: Entsperren setzt `sessionStorage` `opengrid-app-unlocked` (ueberlebt Neuladen, nicht
+  das Schliessen der App/des Tabs), `opengrid-app-hidden-at` merkt den Beginn einer Pause ueber ein Neuladen hinweg.
+  Beim Start gesperrt wird nur ohne Entsperr-Merker oder nach einer Pause >= `delay`. Das kurze Unsichtbarwerden beim
+  Neuladen selbst (`pagehide`/`beforeunload`) zaehlt nicht als Verlassen.
 - Reine Sperre der Oberflaeche; die Daten sind unabhaengig davon mit dem Speicherschluessel verschluesselt.
 - Backup/Umzug-Import entfernt `myProfile.verification` (Haken war fuer die alte ID signiert), Hinweis per `keys` `verify-redo`.
 
+## Medien im Hintergrund vorladen (`client/app/prefetch.js`)
+
+- Originale (Videos, Bilder in voller Qualitaet, Rest langer Sprachnachrichten) und Albumbilder gibt es nur ueber P2P.
+  Damit sie da sind, bevor man den Chat oeffnet, laedt der Client sie vor, sobald der Absender erreichbar ist:
+  - Presence "online" (`handlePeerCameOnline`) und von ihm fehlt noch etwas: Verbindung aufbauen (hoechstens einmal pro
+    Minute je Person); beim Kanalaufbau holen `requestMissingOriginals` die Originale und `prefetchAlbumsFrom` die Alben.
+  - Neue Nachricht mit Original/Album, Absender online, aber kein Kanal: gleich verbinden; Kanal offen: Album gleich holen.
+  - Alben: `ALBUM_REQUEST`, nach der Antwort `IMAGE_REQUEST` fuer fehlende Bilder (hoechstens 60), gespeichert nur
+    verschluesselt. Es wird kein Schluessel angefragt (`ALBUM_KEY_REQUEST`), also zaehlt keine Ansicht. Alben mit Limit
+    (Ansichten/Zeit) werden nicht vorgeladen.
+- Nur angenommene (nicht zurueckgehaltene) Nachrichten, nicht im Datensparmodus (`navigator.connection.saveData`), nur wo
+  die Verbindungen sind (Browser bzw. Kern der App, nie die UI-WebView). Der Kern liest die Einstellung vor jedem Vorladen
+  neu (gemeinsame IndexedDB).
+- Einstellung `keys` `media-prefetch { enabled }` (Einstellungen -> Medien), Router-Standard `CLIENT_DEFAULTS.mediaPrefetch`
+  (Standard an).

@@ -700,6 +700,10 @@ async function applyChatOperation(peerId, operation, deliveredVia = 'E2EE P2P') 
             if (message.original && message.senderId !== state.myProfile.id && typeof requestMissingOriginals === 'function') {
                 setTimeout(() => requestMissingOriginals(peerId).catch(logBackgroundError('applyChatOperation')), 0);
             }
+            // Medien im Hintergrund vorladen (prefetch.js): Absender online, aber kein Kanal -> verbinden; Alben holen.
+            if ((message.original || message.album) && message.senderId !== state.myProfile.id && typeof prefetchForMessage === 'function') {
+                setTimeout(() => prefetchForMessage(peerId, message).catch(logBackgroundError('applyChatOperation')), 0);
+            }
             // Liste des Absenders (Grid & Event oder Chat & Freunde), wenn der Chat noch keine hat.
             if (message.senderId === peerId && CHAT_SCOPES.includes(message.scope)) await ensureChatScope(peerId, message.scope);
             else if (message.senderId !== peerId) await ensureChatScope(peerId, currentChatScope());

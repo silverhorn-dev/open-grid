@@ -1671,4 +1671,20 @@ Akzeptanzkriterien:
 - Ausschalten und PIN aendern geht nur mit der aktuellen PIN.
 - Nach dem Einspielen eines Backups ist mein Profilbild nicht mehr verifiziert,
   die App weist darauf hin.
+- Neuladen der Seite/App nach dem Entsperren fragt nicht erneut nach der PIN; erst
+  Schliessen der App oder eine Pause ueber der eingestellten Zeit sperrt wieder.
 
+## UC-96: Medien sind schon da, wenn ich den Chat oeffne
+
+Als Nutzer moechte ich Videos, Bilder in voller Qualitaet und geteilte Alben nicht erst
+laden muessen, wenn ich den Chat oeffne.
+
+Akzeptanzkriterien:
+
+- Kommt eine Nachricht mit Medium (auch ueber den Zwischenspeicher) und der Absender ist
+  online, holt mein Geraet das Medium im Hintergrund direkt von ihm, ohne dass ich den
+  Chat oeffne (in der Android-App auch im Hintergrund).
+- Ist der Absender gerade offline, passiert das, sobald er online kommt.
+- Geteilte Alben werden ebenso vorgeladen, nur verschluesselt; das zaehlt keine Ansicht.
+  Alben mit Limit (Ansichten/Zeit) werden nicht vorgeladen.
+- Unter Einstellungen -> Medien abschaltbar; im Datensparmodus aus.

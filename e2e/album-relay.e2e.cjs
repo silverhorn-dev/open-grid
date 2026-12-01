@@ -67,6 +67,8 @@ async function main() {
         });
         await connect(alice, carol);
         await alice.evaluate(() => shareAlbumInChat('alb_e2e'));
+        // Dieser Test prueft die Weitergabe ueber C: B laedt nicht vor (sonst haette B das Bild schon von A).
+        await bob.evaluate(() => updatePrefetchSetting(false));
         await connect(alice, bob);
         await alice.evaluate(() => shareAlbumInChat('alb_e2e'));
 

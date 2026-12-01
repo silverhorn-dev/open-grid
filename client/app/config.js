@@ -286,6 +286,9 @@ const state = {
     peerReadAllowed: {},
     // Nachrichten in Vorbereitung je Chat (chat.js sendInBackground, Board T41).
     preparingSends: {},
+    // Medien vorladen (prefetch.js): Einstellung und laufende Album-Vorlade-Anfragen.
+    mediaPrefetch: true,
+    albumPrefetch: {},
     // QR-Codes (qr-scan.js): Erkenner, jsQR-Laden, Zeichenflaeche, Snap-Kamera-Pruefung.
     qrDetector: undefined,
     jsQrLoading: null,

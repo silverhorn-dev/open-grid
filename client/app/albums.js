@@ -377,6 +377,8 @@ async function handleAlbumResponse(peerId, payload) {
     };
     state.albums[album.id] = album;
     await persistAlbum(album);
+    // Vorladen (prefetch.js): fehlende Bilder verschluesselt holen.
+    if (typeof prefetchAlbumImages === 'function') await prefetchAlbumImages(album).catch(logBackgroundError('handleAlbumResponse'));
     // Buendel koennen vor den Album-Metadaten angekommen sein.
     if (!state.albumKeys[album.id]) await loadAlbumKeys(album.id).catch(() => false);
     if (state.albumViewer?.albumId === album.id) await renderAlbumViewer(album);

@@ -1657,3 +1657,18 @@ Akzeptanzkriterien:
 - Ist das letzte Backup ueber 30 Tage alt (oder gibt es keins) und ich habe
   Chats, erinnert die App hoechstens einmal pro Woche.
 
+## UC-95: App mit PIN oder Biometrie sperren
+
+Als Nutzerin moechte ich, dass niemand am entsperrten Handy meine Chats lesen kann.
+
+Akzeptanzkriterien:
+
+- Unter Einstellungen -> Privatsphaere schalte ich die App-Sperre ein und lege eine
+  PIN (4-8 Ziffern, zweimal) fest; auf Wunsch entsperre ich mit Fingerabdruck/Gesicht.
+- Die App sperrt beim Oeffnen und nach einer waehlbaren Zeit im Hintergrund
+  (sofort, 1, 5 oder 15 Minuten); der Sperrbildschirm verdeckt alles.
+- Nach 5 falschen PINs muss ich warten (30 s, dann laenger), auch nach Neuladen.
+- Ausschalten und PIN aendern geht nur mit der aktuellen PIN.
+- Nach dem Einspielen eines Backups ist mein Profilbild nicht mehr verifiziert,
+  die App weist darauf hin.
+

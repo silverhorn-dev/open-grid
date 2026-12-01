@@ -271,6 +271,12 @@ async function applyTransferBundle(bundle) {
     // Eigenes Profil: neue Version, damit es mit dem neuen Schluessel neu signiert und verteilt wird.
     const own = stores.localProfile?.find(record => record?.slot === 'current')?.__plain;
     if (own) {
+        // Profilbild-Verifizierung (verify.js) gilt nur fuer die Person vor der Kamera und die alte ID (der Router hat
+        // sie dafuer signiert): nach Backup/Umzug neu verifizieren (Nutzer 2026-12-01).
+        if (own.verification) {
+            delete own.verification;
+            await putDatabaseRecord('keys', { id: 'verify-redo', at: Date.now() });
+        }
         own.version = (Number(own.version) || 1) + 1;
         own.updatedAt = Date.now();
         state.myProfile = own;

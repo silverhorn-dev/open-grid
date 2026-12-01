@@ -31,14 +31,17 @@ class Bridge(
         fun requestMicrophonePermission(done: (Boolean) -> Unit)
         // Datei speichern ("Speichern unter" des Systems): Bilder, Videos, Backup. done(true) = gespeichert.
         fun saveDocument(name: String, mime: String, bytes: ByteArray, done: (Boolean) -> Unit)
+        // App-Sperre: Fingerabdruck/Gesicht vorhanden? bzw. abfragen (done(true) = erkannt).
+        fun biometricAvailable(): Boolean
+        fun authenticateBiometric(title: String, cancel: String, done: (Boolean) -> Unit)
     }
 
     companion object {
         const val PROTOCOL = 1
         const val OBJECT_NAME = "OpenGridNative"
         // Muss zu NATIVE_REQUEST_TYPES / NATIVE_EVENT_TYPES in client/app/native.js passen (test/android-app.test.js).
-        val REQUEST_TYPES = listOf("capabilities", "secureScreen", "takeShare", "notify", "notifications", "background", "inbox", "coreStatus", "replyResult", "recordAudio", "note", "saveFile")
-        val EVENT_TYPES = listOf("shareReady", "openChat", "notificationReply")
+        val REQUEST_TYPES = listOf("capabilities", "secureScreen", "takeShare", "notify", "notifications", "background", "inbox", "coreStatus", "replyResult", "recordAudio", "note", "saveFile", "biometric")
+        val EVENT_TYPES = listOf("shareReady", "openChat", "notificationReply", "appVisibility")
 
         fun install(webView: WebView, bridge: Bridge): Boolean {
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return false
@@ -144,6 +147,15 @@ class Bridge(
                     if (bytes.isEmpty()) return reply(false, "Empty file")
                     activity.saveDocument(name, mime, bytes) { saved -> reply(true, JSONObject().put("saved", saved)) }
                 }
+                // App-Sperre: Biometrie pruefen (nur im Fenster, der Kern sperrt nie).
+                "biometric" -> {
+                    val activity = handler ?: return reply(false, "No window")
+                    if (data?.optString("action") == "authenticate") {
+                        activity.authenticateBiometric(data.optString("title"), data.optString("cancel")) { ok -> reply(true, JSONObject().put("ok", ok)) }
+                    } else {
+                        reply(true, JSONObject().put("available", activity.biometricAvailable()))
+                    }
+                }
                 // Kurze Diagnose-Notiz der PWA (Start mit Speicherstand), ueberlebt einen Verlust der WebView-Daten.
                 "note" -> {
                     CrashLog.event(appContext, data?.optString("text").orEmpty().take(200))
@@ -216,6 +228,7 @@ class Bridge(
         // Sprachnachrichten nimmt die App selbst auf (WebView-Mikrofon beendet den Renderer, VoiceRecorder.kt).
         .put("audioRecorder", true)
         .put("saveFile", true)
+        .put("biometric", true)
         .put("rendererGone", CrashLog.last(appContext) ?: JSONObject.NULL)
         .put("nativeEvents", CrashLog.events(appContext))
 

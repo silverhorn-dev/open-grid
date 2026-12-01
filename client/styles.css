@@ -1781,3 +1781,68 @@ html {
     opacity: 1;
 }
 
+/* App-Sperre (app-lock.js): deckt alles ab, Zahlenfeld in der Mitte. */
+.app-lock-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgb(2 6 23);
+}
+
+/* `hidden` muss gewinnen (sonst laege die Sperre unsichtbar ueber allem). */
+.app-lock-screen.hidden {
+    display: none;
+}
+
+body.app-locked {
+    overflow: hidden;
+}
+
+.app-lock-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1.5rem;
+}
+
+.app-lock-dots {
+    min-height: 1.75rem;
+    font-size: 1.75rem;
+    letter-spacing: 0.5rem;
+    color: rgb(226 232 240);
+}
+
+.app-lock-message {
+    min-height: 1rem;
+    font-size: 0.8rem;
+    color: rgb(252 165 165);
+}
+
+.app-lock-keypad {
+    display: grid;
+    grid-template-columns: repeat(3, 4.5rem);
+    gap: 0.75rem;
+}
+
+.app-lock-keypad.is-waiting {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
+.app-lock-key {
+    height: 4.5rem;
+    border-radius: 9999px;
+    background: rgb(30 41 59);
+    color: rgb(241 245 249);
+    font-size: 1.5rem;
+    font-weight: 600;
+}
+
+.app-lock-key:active {
+    background: rgb(51 65 85);
+}
+

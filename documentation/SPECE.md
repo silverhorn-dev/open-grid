@@ -2763,3 +2763,17 @@ Nur Dating, aus per Standard (`VERIFY=on`). Plan und Phasen: `documentation/VERI
 - `saveFileToDevice(blob, name)`: Browser = Download-Link; App (`capabilities.saveFile`) = Bruecke
   `saveFile { name, mime, base64 }` -> `ACTION_CREATE_DOCUMENT`, Antwort `{ saved }`.
 
+## App-Sperre (`client/app/app-lock.js`)
+
+- `keys` `app-lock { hash, salt, iterations (200000), length, delay ('now'|'1m'|'5m'|'15m'), biometric, passkeyId? }`;
+  PIN 4-8 Ziffern, PBKDF2-SHA-256 mit 16 Byte Salt, nie im Klartext. `keys` `app-lock-fails { count, until }`:
+  5 Fehlversuche frei, danach 30 s, 60 s, ... hoechstens 15 min.
+- Sperre beim Start (mit Profil, ohne Speicherproblem) und wenn die Seite laenger als `delay` unsichtbar war
+  (`visibilitychange`; in der App Bruecken-Ereignis `appVisibility { visible }` aus `onStart`/`onStop`). Der Kern
+  (`APP_ROLE` core) sperrt nie. Ausschalten und PIN aendern nur mit der aktuellen PIN.
+- Biometrie: App = Bruecke `biometric { action: 'available' | 'authenticate', title, cancel }` -> `BiometricPrompt`
+  (BIOMETRIC_WEAK, Ausweichknopf "PIN verwenden"); Browser = Plattform-Passkey (`navigator.credentials`, userVerification
+  required, nur lokal geprueft, `passkeyId`).
+- Reine Sperre der Oberflaeche; die Daten sind unabhaengig davon mit dem Speicherschluessel verschluesselt.
+- Backup/Umzug-Import entfernt `myProfile.verification` (Haken war fuer die alte ID signiert), Hinweis per `keys` `verify-redo`.
+

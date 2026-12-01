@@ -90,6 +90,8 @@ window.onload = async () => {
         await runStartupStep('Module', loadEnabledFeatures);
         const hasLocalProfile = await loadMyLocalProfile();
         await noteStorageHealth(hasLocalProfile);
+        // App-Sperre (app-lock.js): vor allem anderen, damit nichts ungesperrt zu sehen ist.
+        if (hasLocalProfile && !state.storageProblem) await runStartupStep('App-Sperre', loadAppLock);
         // Daten da, aber gerade nicht lesbar: nichts einrichten oder ueberschreiben, nur neu laden anbieten.
         if (state.storageProblem) {
             logDebug(`Storage problem at startup: ${state.storageProblem}`);
@@ -147,6 +149,7 @@ window.onload = async () => {
             await loadTypingSetting();
             await loadReadReceiptSetting();
             await renderBackupStatus();
+            await remindVerifyAfterImport().catch(logBackgroundError('remindVerifyAfterImport'));
             // Erinnerung ans Backup (transfer.js), etwas nach dem Start.
             setTimeout(() => maybeRemindBackup().catch(logBackgroundError('maybeRemindBackup')), 20000);
             await loadSnapPageSetting();

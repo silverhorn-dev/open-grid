@@ -2,7 +2,11 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 388 · 2026-12-01
+## Build 389 · 2026-12-01
+- App-Sperre: unter Einstellungen → Privatsphäre mit PIN sperren, auf Wunsch mit Fingerabdruck/Gesicht entsperren; sperrt beim Öffnen und nach einer wählbaren Zeit im Hintergrund, nach mehreren falschen PINs wird es langsamer (Android-App 0.3.8)
+- Nach dem Einspielen eines Backups oder einem Umzug muss das Profilbild neu verifiziert werden
+
+## Build 388 · 2026-12-01 · `7b55d58`
 - Backup: unter Einstellungen → Medien „Backup erstellen“ sichert alle Daten als Datei mit Passwort; nach einem Datenverlust beim Einrichten „Backup einspielen“, deine Kontakte erkennen dich weiter, neuere Nachrichten kommen von ihnen nach. Erinnerung, wenn das letzte Backup über 30 Tage alt ist
 - Behoben (Android-App 0.3.7): Bilder, Videos und Umzugsdateien ließen sich in der App nicht speichern; jetzt öffnet sich „Speichern unter“
 

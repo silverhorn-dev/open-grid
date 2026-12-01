@@ -4,8 +4,8 @@
 // Nachrichten sind JSON-Texte: Anfrage { v, id, type, data }, Antwort { v, id, ok, result | error },
 // Ereignis der App { v, event, data }. Die Liste muss zu android/.../Bridge.kt passen (Test prueft das).
 const NATIVE_PROTOCOL_VERSION = 1;
-const NATIVE_REQUEST_TYPES = ['capabilities', 'secureScreen', 'takeShare', 'notify', 'notifications', 'background', 'inbox', 'coreStatus', 'replyResult', 'recordAudio', 'note', 'saveFile'];
-const NATIVE_EVENT_TYPES = ['shareReady', 'openChat', 'notificationReply'];
+const NATIVE_REQUEST_TYPES = ['capabilities', 'secureScreen', 'takeShare', 'notify', 'notifications', 'background', 'inbox', 'coreStatus', 'replyResult', 'recordAudio', 'note', 'saveFile', 'biometric'];
+const NATIVE_EVENT_TYPES = ['shareReady', 'openChat', 'notificationReply', 'appVisibility'];
 const NOTIFICATION_REPLY_MAX_LENGTH = 2000;
 const NATIVE_CALL_TIMEOUT_MS = 10000;
 // Ansichten ohne Bildschirmfotos: markierte Bereiche (Medien, Profile, Flirt-Chat) und sichere Bilder.
@@ -56,6 +56,10 @@ function handleNativeMessage(raw) {
     }
     if (message.event === 'shareReady') {
         handleNativeShare().catch(error => logDebug(`Native share failed: ${error.message}`));
+    }
+    // App im Vorder-/Hintergrund (die WebView merkt es selbst nicht): App-Sperre (app-lock.js).
+    if (message.event === 'appVisibility' && typeof appLockVisibilityChanged === 'function') {
+        appLockVisibilityChanged(message.data?.visible === true);
     }
     // Antwort direkt aus der Benachrichtigung (nur der Kern bekommt sie): senden und Ergebnis melden.
     if (message.event === 'notificationReply') {

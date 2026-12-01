@@ -395,3 +395,14 @@ function gridVerifiedBadge(peer) {
     badge.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
     return badge;
 }
+
+// Nach Backup/Umzug (transfer.js): Haken verworfen, einmal auf das neue Verifizieren hinweisen.
+async function remindVerifyAfterImport() {
+    const record = await databaseRequest('keys', 'readonly', store => store.get('verify-redo')).catch(() => null);
+    if (!record) return false;
+    await deleteDatabaseRecord('keys', 'verify-redo').catch(() => {});
+    if (!verifyConfig().enabled) return false;
+    showToast(t('verify.redoAfterImport'), 'info');
+    return true;
+}
+

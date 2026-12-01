@@ -699,6 +699,34 @@
                     </div>
                 </div>
 
+                <!-- App-Sperre (app-lock.js): PIN, Biometrie, Zeit im Hintergrund -->
+                <div class="settings-card" data-settings-tab="privacy">
+                    <h3 class="settings-card-title"><i class="fa-solid fa-lock text-sky-400"></i> <span data-i18n="appLock.cardTitle">App-Sperre</span></h3>
+                    <label class="setting-row">
+                        <span class="setting-text"><span data-i18n="appLock.toggle" class="setting-title">Mit PIN sperren</span><span data-i18n="appLock.toggleDescription" class="setting-desc">Beim Öffnen und nach einer Pause im Hintergrund fragt OpenGrid nach deiner PIN (oder Fingerabdruck/Gesicht).</span></span>
+                        <input type="checkbox" role="switch" id="app-lock-toggle" data-change="toggleAppLock" data-args='["$checked"]' class="switch">
+                    </label>
+                    <div id="app-lock-options" class="hidden">
+                        <label class="setting-row setting-sub">
+                            <span class="setting-text"><span data-i18n="appLock.delay" class="setting-title">Sperren nach</span></span>
+                            <select id="app-lock-delay" data-change="updateAppLockDelay" data-args='["$value"]' class="setting-select">
+                                <option data-i18n="appLock.delayNow" value="now">sofort</option>
+                                <option data-i18n="appLock.delay1m" value="1m">1 Minute</option>
+                                <option data-i18n="appLock.delay5m" value="5m">5 Minuten</option>
+                                <option data-i18n="appLock.delay15m" value="15m">15 Minuten</option>
+                            </select>
+                        </label>
+                        <label id="app-lock-biometric-row" class="hidden setting-row setting-sub">
+                            <span class="setting-text"><span data-i18n="appLock.biometric" class="setting-title">Mit Fingerabdruck/Gesicht entsperren</span></span>
+                            <input type="checkbox" role="switch" id="app-lock-biometric-toggle" data-change="toggleAppLockBiometric" data-args='["$checked"]' class="switch">
+                        </label>
+                        <div class="setting-block setting-sub">
+                            <button data-i18n="appLock.change" id="app-lock-change" data-click="changeAppLockPin" class="btn-secondary">PIN ändern</button>
+                            <div data-i18n="appLock.forgotNote" class="setting-desc mt-2">PIN vergessen: nur Daten löschen und ein Backup einspielen hilft.</div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="settings-card" data-settings-tab="privacy">
                     <h3 class="settings-card-title"><i class="fa-solid fa-location-dot text-sky-400"></i> <span data-i18n="settings.location">Standort</span></h3>
                     <label class="setting-row">
@@ -1401,6 +1429,30 @@
     </div>
 
     <!-- Secure-Snap-Viewer -->
+    <!-- App-Sperre (app-lock.js): deckt alles ab, bis PIN oder Biometrie stimmt -->
+    <div id="app-lock-screen" class="hidden app-lock-screen" data-secure-screen role="dialog" aria-modal="true" data-i18n-attr="aria-label:appLock.title" aria-label="Gesperrt">
+        <div class="app-lock-panel">
+            <i class="fa-solid fa-lock text-3xl text-brand-400"></i>
+            <h2 data-i18n="appLock.title" class="text-lg font-bold text-slate-100">Gesperrt</h2>
+            <div id="app-lock-dots" class="app-lock-dots" aria-live="polite"> </div>
+            <p id="app-lock-message" class="app-lock-message" aria-live="assertive"></p>
+            <div id="app-lock-keypad" class="app-lock-keypad">
+                <button type="button" class="app-lock-key" data-click="appLockDigit" data-args='["1"]'>1</button>
+                <button type="button" class="app-lock-key" data-click="appLockDigit" data-args='["2"]'>2</button>
+                <button type="button" class="app-lock-key" data-click="appLockDigit" data-args='["3"]'>3</button>
+                <button type="button" class="app-lock-key" data-click="appLockDigit" data-args='["4"]'>4</button>
+                <button type="button" class="app-lock-key" data-click="appLockDigit" data-args='["5"]'>5</button>
+                <button type="button" class="app-lock-key" data-click="appLockDigit" data-args='["6"]'>6</button>
+                <button type="button" class="app-lock-key" data-click="appLockDigit" data-args='["7"]'>7</button>
+                <button type="button" class="app-lock-key" data-click="appLockDigit" data-args='["8"]'>8</button>
+                <button type="button" class="app-lock-key" data-click="appLockDigit" data-args='["9"]'>9</button>
+                <button type="button" id="app-lock-biometric" class="app-lock-key hidden" data-click="unlockWithBiometric" data-i18n-attr="aria-label:appLock.biometric" aria-label="Biometrie"><i class="fa-solid fa-fingerprint"></i></button>
+                <button type="button" class="app-lock-key" data-click="appLockDigit" data-args='["0"]'>0</button>
+                <button type="button" class="app-lock-key" data-click="appLockDigit" data-args='["back"]' data-i18n-attr="aria-label:appLock.delete" aria-label="Löschen"><i class="fa-solid fa-delete-left"></i></button>
+            </div>
+        </div>
+    </div>
+
     <div data-i18n-attr="aria-label:common.secureSnap" id="secure-snap-viewer" data-secure-screen class="hidden fixed inset-0 z-85 bg-black flex items-center justify-center select-none touch-none overscroll-none" style="-webkit-touch-callout: none;" data-no-context-menu role="dialog" aria-modal="true" aria-label="Secure Snap">
         <video id="secure-snap-video" poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" class="hidden w-full h-full object-contain pointer-events-none origin-center" playsinline muted disablepictureinpicture></video>
         <canvas data-i18n-attr="aria-label:common.snap" id="secure-snap-image" role="img" aria-label="Snap" class="secure-image hidden w-full h-full object-contain pointer-events-none origin-center"></canvas>
@@ -1560,6 +1612,7 @@
     <script src="/client/app/stt.js?v={{assetVersion}}"></script>
     <script src="/client/app/stickers.js?v={{assetVersion}}"></script>
     <script src="/client/app/sticker-editor.js?v={{assetVersion}}"></script>
+    <script src="/client/app/app-lock.js?v={{assetVersion}}"></script>
     <script src="/client/app/core-link.js?v={{assetVersion}}"></script>
     <script src="/client/app/devices.js?v={{assetVersion}}"></script>
     <script src="/client/app/install-guide.js?v={{assetVersion}}"></script>

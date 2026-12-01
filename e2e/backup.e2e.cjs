@@ -50,6 +50,12 @@ async function main() {
         await alice.evaluate(async id => { await openChatWithPeer(id); document.getElementById('chat-input').value = 'hallo bob'; await sendChatMessage(); }, bobId);
         await waitFor(bob, id => (state.chats[id] || []).some(message => message.text === 'hallo bob'), aliceId);
 
+        // Alice hat einen (hier nachgebauten) Verifizierungs-Haken; er darf das Einspielen nicht ueberleben.
+        await alice.evaluate(async () => {
+            state.myProfile.verification = { badge: { subject: state.myProfile.id, avatarSha256: 'x', issuedAt: 1, expiresAt: Date.now() + 86400000 }, sig: 'c2ln' };
+            await cacheOwnProfile();
+        });
+
         // Backup ueber die Einstellungen.
         assert.match(await alice.textContent('#backup-last'), /Noch kein Backup/);
         await alice.evaluate(() => openBackupExport());
@@ -80,6 +86,7 @@ async function main() {
         const delegation = JSON.parse(imported.move.delegation);
         assert.ok(delegation.expiresAt - delegation.createdAt > 300 * 24 * 60 * 60 * 1000, 'backup delegation lasts a year');
         assert.equal(await fresh.evaluate(() => state.myProfile.fields.displayName), 'Alice');
+        assert.equal(await fresh.evaluate(() => state.myProfile.verification), undefined, 'verification must be redone after a restore');
 
         // Bob zieht auf die neue ID um; die neuere Nachricht kommt per Chat-Abgleich an.
         await waitFor(bob, ([oldId, newId]) => !(state.chatPeerIds || []).includes(oldId) && (state.chatPeerIds || []).includes(newId), [aliceId, freshId], 60000);

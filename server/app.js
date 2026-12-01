@@ -226,6 +226,7 @@ const clientAssetFiles = [
     'app/stt.js',
     'app/stickers.js',
     'app/sticker-editor.js',
+    'app/app-lock.js',
     'app/sticker-worker.js',
     'app/media-rights.js',
     'app/albums.js',

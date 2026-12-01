@@ -31,7 +31,10 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.activity.ComponentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import org.json.JSONObject
@@ -42,7 +45,8 @@ import kotlin.concurrent.thread
 // Huelle (documentation/ANDROID-APP.md, Phase 1): zeigt die PWA des eigenen Routers in einer WebView.
 // Nur der Router-Ursprung wird hier geladen und bekommt Rechte und die Bruecke; alles andere oeffnet
 // im Browser.
-class MainActivity : ComponentActivity(), Bridge.Handler {
+// FragmentActivity (statt ComponentActivity): BiometricPrompt braucht sie (App-Sperre).
+class MainActivity : FragmentActivity(), Bridge.Handler {
     private var origin: String? = null
     private var webView: WebView? = null
     private var bridge: Bridge? = null
@@ -342,7 +346,14 @@ class MainActivity : ComponentActivity(), Bridge.Handler {
 
     override fun onStop() {
         CrashLog.event(this, "activity stopped")
+        // App-Sperre (app-lock.js): die WebView bleibt "sichtbar", darum sagt die App selbst Bescheid.
+        bridge?.sendEvent("appVisibility", JSONObject().put("visible", false))
         super.onStop()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        bridge?.sendEvent("appVisibility", JSONObject().put("visible", true))
     }
 
     override fun onResume() {
@@ -508,6 +519,28 @@ class MainActivity : ComponentActivity(), Bridge.Handler {
     }
 
     @SuppressLint("BatteryLife")
+    // ----- App-Sperre: Fingerabdruck/Gesicht (BiometricPrompt, schwach = auch Gesicht ohne Tiefensensor) -----
+    private val biometricKinds = BiometricManager.Authenticators.BIOMETRIC_WEAK
+
+    override fun biometricAvailable(): Boolean =
+        BiometricManager.from(this).canAuthenticate(biometricKinds) == BiometricManager.BIOMETRIC_SUCCESS
+
+    override fun authenticateBiometric(title: String, cancel: String, done: (Boolean) -> Unit) {
+        if (!biometricAvailable()) return done(false)
+        var answered = false
+        val answer = { ok: Boolean -> if (!answered) { answered = true; done(ok) } }
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = answer(true)
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = answer(false)
+        })
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(title.take(80).ifBlank { "OpenGrid" })
+            .setNegativeButtonText(cancel.take(40).ifBlank { "PIN" })
+            .setAllowedAuthenticators(biometricKinds)
+            .build()
+        prompt.authenticate(info)
+    }
+
     override fun saveDocument(name: String, mime: String, bytes: ByteArray, done: (Boolean) -> Unit) {
         pendingSave?.second?.invoke(false)
         pendingSave = Pair(bytes, done)

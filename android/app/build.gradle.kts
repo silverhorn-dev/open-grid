@@ -15,8 +15,8 @@ android {
         applicationId = "org.opengrid.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
-        versionName = "0.3.7"
+        versionCode = 13
+        versionName = "0.3.8"
         manifestPlaceholders["appLinkHost"] = appLinkHost
     }
 
@@ -56,6 +56,8 @@ android {
 dependencies {
     implementation("androidx.activity:activity-ktx:1.9.2")
     implementation("androidx.core:core-ktx:1.13.1")
+    // App-Sperre (app-lock.js): Fingerabdruck/Gesicht ueber BiometricPrompt.
+    implementation("androidx.biometric:biometric:1.1.0")
     // WebSocket fuer den Posteingang (InboxService), ohne WebView.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.webkit:webkit:1.11.0")

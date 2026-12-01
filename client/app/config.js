@@ -284,6 +284,8 @@ const state = {
     // Lesebestaetigung (chat-tools.js): eigene Einstellung, und ob der andere sie beim Oeffnen erlaubt hat.
     readReceipts: true,
     peerReadAllowed: {},
+    // Nachrichten in Vorbereitung je Chat (chat.js sendInBackground, Board T41).
+    preparingSends: {},
     // QR-Codes (qr-scan.js): Erkenner, jsQR-Laden, Zeichenflaeche, Snap-Kamera-Pruefung.
     qrDetector: undefined,
     jsQrLoading: null,

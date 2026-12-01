@@ -758,6 +758,55 @@ function initChatScroll() {
     }).observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ['width', 'height'] });
 }
 
+// ----- Im Hintergrund senden (Board T41) -----
+// Fenster (Snap-Kamera, Auswahl, Video) schliessen sofort; bis die Nachricht vorbereitet ist (pruefen, kodieren,
+// Wasserzeichen, Original), steht ein Platzhalter mit Uhr im Chat. Danach uebernimmt die echte Nachricht mit ihren
+// Haken. work() liefert false = bewusst nicht gesendet (z. B. Nacktbild-Warnung abgebrochen).
+async function sendInBackground(peerId, kind, work, { count = 1 } = {}) {
+    if (!peerId) return false;
+    const entry = { id: window.crypto.randomUUID(), kind, count, startedAt: Date.now() };
+    state.preparingSends[peerId] = [...(state.preparingSends[peerId] || []), entry];
+    if (state.activeChatPeerId === peerId) {
+        state.chatPinned = true;
+        renderChatHistory();
+    }
+    try {
+        const result = await work();
+        if (result === false) showToast(t('chat.notSent'), 'info');
+        return result;
+    } catch (error) {
+        logDebug(`Background send failed: ${error.message}`);
+        showToast(t('chat.sendFailed'), 'error');
+        return false;
+    } finally {
+        state.preparingSends[peerId] = (state.preparingSends[peerId] || []).filter(item => item.id !== entry.id);
+        if (!state.preparingSends[peerId].length) delete state.preparingSends[peerId];
+        if (state.activeChatPeerId === peerId) renderChatHistory();
+    }
+}
+
+function renderPreparingSends(container, peerId) {
+    for (const entry of state.preparingSends[peerId] || []) {
+        const row = document.createElement('div');
+        row.className = 'chat-row is-mine flex flex-col items-end';
+        row.dataset.preparingSend = entry.kind;
+        const bubble = document.createElement('div');
+        bubble.className = 'chat-bubble chat-bubble-preparing rounded-2xl px-4 py-2 bg-brand-600/60 text-white rounded-br-none text-sm flex items-center gap-2';
+        const icon = { snap: 'fa-bolt', image: 'fa-image', video: 'fa-film', images: 'fa-images' }[entry.kind] || 'fa-paper-plane';
+        bubble.innerHTML = `<i class="fa-solid ${icon}"></i>`;
+        bubble.append(document.createTextNode(entry.count > 1 ? t('chat.preparingMany', { count: entry.count }) : t('chat.preparing')));
+        const meta = document.createElement('div');
+        meta.className = 'text-[9px] text-slate-500 mt-0.5 flex items-center gap-2';
+        const clock = document.createElement('i');
+        clock.className = 'delivery-state is-pending fa-solid fa-clock';
+        clock.dataset.deliveryState = 'preparing';
+        clock.setAttribute('aria-label', t('chat.preparing'));
+        meta.appendChild(clock);
+        row.append(bubble, meta);
+        container.appendChild(row);
+    }
+}
+
 function renderChatHistory() {
     const container = document.getElementById('chat-messages');
     if (!container || !state.activeChatPeerId) return;
@@ -777,6 +826,10 @@ function renderChatHistory() {
     const previousScrollTop = container.scrollTop;
     container.innerHTML = '';
     if (allMessages.length === 0) {
+        if (state.preparingSends[state.activeChatPeerId]?.length) {
+            renderPreparingSends(container, state.activeChatPeerId);
+            return;
+        }
         showEmptyState(container, { icon: 'fa-hand', title: t('chat.noMessagesYet'), text: t('chat.sayHello') });
         return;
     }
@@ -932,6 +985,8 @@ function renderChatHistory() {
         row.appendChild(meta);
         container.appendChild(row);
     });
+    // Noch in Vorbereitung (sendInBackground): Platzhalter mit Uhr am Ende.
+    if (!filtering) renderPreparingSends(container, state.activeChatPeerId);
     if (!filtering && state.chatPinned) container.scrollTop = container.scrollHeight;
     else container.scrollTop = previousScrollTop;
     // Offenes Kontextmenue an die neu gezeichnete Zeile haengen statt es zu verlieren.

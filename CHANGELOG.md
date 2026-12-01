@@ -2,7 +2,11 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 385 · 2026-11-30
+## Build 387 · 2026-12-01
+- Senden ohne Warten: Snap-Kamera, Bildauswahl und Videos schließen sofort; bis die Nachricht fertig vorbereitet ist, steht sie mit einer Uhr im Chat, danach zeigen die Haken den Stand
+- Behoben: bei mehreren Bildern aus der Galerie konnten sie im falschen Chat landen, wenn man währenddessen den Chat wechselte
+
+## Build 385 · 2026-11-30 · `9c59f9d`
 - Der Doppelhaken „angekommen“ ist jetzt grau; blau heißt „gelesen“: öffnet der andere den Chat, sind deine angekommenen Nachrichten gelesen. Lesebestätigungen lassen sich in den Chat-Einstellungen ausschalten (dann sendest und siehst du keine)
 
 ## Build 384 · 2026-11-30 · `4489e77`

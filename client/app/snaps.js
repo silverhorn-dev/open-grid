@@ -458,7 +458,11 @@ function captureSnap() {
 
 // Bearbeitetes Bild flachen, Wasserzeichen des Empfaengers einbetten und unter das Pfad-C-Limit kodieren.
 async function encodeSnapDraft(peerId) {
-    const flat = flattenSnapDraft();
+    return encodeSnapCanvas(flattenSnapDraft(), peerId);
+}
+
+// Schon flach gemachter Entwurf (Fenster ist evtl. schon zu, Board T41).
+async function encodeSnapCanvas(flat, peerId) {
     if (!flat) return null;
     // Ohne Empfaenger (Status) kein Wasserzeichen hier; das setzt status.js pro Freund.
     const bits = peerId && isTraceWatermarkEnabled() ? await watermarkTag(peerId) : null;
@@ -724,12 +728,21 @@ async function sendPickedReview() {
     const { items, context } = pickedReview;
     if (!items.length || !context) return;
     let picked = items.map(item => ({ base: item.base, mode: item.mode }));
-    // Nacktbild-Warnung (nudity.js): vor dem Schliessen, damit "Abbrechen" in der Durchsicht bleibt.
-    // Im Dating-Chat (T37 P3) kann die Antwort "als Secure Snap" lauten: dann alle so senden.
-    const choice = await confirmNudeSend(picked.map(item => item.base), { peerId: context.target === 'status' ? null : context.peerId });
-    if (!choice) return;
-    if (choice === 'secure') picked = picked.map(item => ({ ...item, mode: 'secure' }));
+    // Sofort schliessen (Board T41); bei Chat-Zielen steht bis zum Senden ein Platzhalter mit Uhr im Chat.
     closeMediaModal();
+    if (context.target !== 'status' && context.peerId) {
+        return sendInBackground(context.peerId, picked.length > 1 ? 'images' : (picked[0].mode === 'image' ? 'image' : 'snap'),
+            () => sendPickedItems(picked, context), { count: picked.length });
+    }
+    return sendPickedItems(picked, context);
+}
+
+async function sendPickedItems(picked, context) {
+    // Nacktbild-Warnung (nudity.js), nur wenn etwas erkannt wird. Im Dating-Chat (T37 P3) kann die Antwort
+    // "als Secure Snap" lauten: dann alle so senden.
+    const choice = await confirmNudeSend(picked.map(item => item.base), { peerId: context.target === 'status' ? null : context.peerId });
+    if (!choice) return false;
+    if (choice === 'secure') picked = picked.map(item => ({ ...item, mode: 'secure' }));
     let sent = 0;
     for (const { base, mode } of picked) {
         try {
@@ -740,11 +753,12 @@ async function sendPickedReview() {
                 const bits = isTraceWatermarkEnabled() ? await watermarkTag(context.peerId) : null;
                 const data = encodeSnap(base, base.width, base.height, false, bits);
                 if (!data) continue;
+                // Ziel fest: wer inzwischen den Chat wechselt, sendet trotzdem an den richtigen.
                 if (mode === 'secure') {
-                    await sendChatMessage(null, '', null, await createSecureSnap(data, context.peerId, state.snapSettings.views, state.snapSettings.seconds));
+                    await sendChatMessage(null, '', null, await createSecureSnap(data, context.peerId, state.snapSettings.views, state.snapSettings.seconds), { peerId: context.peerId });
                 } else {
                     // Ohne Editor gilt der Router-Standard fuer "speicherbar".
-                    await sendChatMessage(data, '', null, null, { asImage: mode === 'image', ...(clientDefault('snapSaveable', true) !== false ? {} : { downloadable: 'none' }) });
+                    await sendChatMessage(data, '', null, null, { peerId: context.peerId, asImage: mode === 'image', ...(clientDefault('snapSaveable', true) !== false ? {} : { downloadable: 'none' }) });
                 }
             }
             sent += 1;
@@ -756,6 +770,7 @@ async function sendPickedReview() {
         : picked.every(item => item.mode === 'image') ? t('snaps.imagesSent', { count: sent }) : t('snaps.sent', { count: sent });
     const limit = context.skipped ? t('snaps.atMost', { max: MAX_PICKED_IMAGES }) : '';
     showToast(`${message}${limit}.`, sent ? 'success' : 'error');
+    return sent > 0;
 }
 
 async function retakeSnap() {
@@ -788,38 +803,32 @@ async function sendSnapDraft() {
     }
     const peerId = state.activeChatPeerId;
     if (!hasSnapDraft() || !peerId) return;
-    // Nacktbild-Warnung (nudity.js); "Abbrechen" laesst den Entwurf offen. Im Dating-Chat ggf. als Secure Snap.
-    const choice = await confirmNudeSend([flattenSnapDraft()], { peerId });
-    if (!choice) return;
-    const snapData = await encodeSnapDraft(peerId);
-    if (!snapData) {
-        showToast(t('snaps.couldNotBeCreated'), 'error');
-        return;
-    }
+    // Alles Noetige jetzt einsammeln, dann sofort schliessen (Board T41); pruefen, kodieren und senden laufen danach,
+    // bis dahin steht ein Platzhalter mit Uhr im Chat.
+    const flat = flattenSnapDraft();
     const caption = document.getElementById('snap-caption-input').value;
-    if (choice === 'secure') {
-        const views = Number(document.getElementById('snap-review-views')?.value) || state.snapSettings.views;
-        const seconds = Number(document.getElementById('snap-review-seconds')?.value ?? state.snapSettings.seconds);
-        closeSnapModal();
-        await sendChatMessage(null, caption, null, await createSecureSnap(snapData, peerId, views, Number.isFinite(seconds) ? seconds : 10));
-        return;
-    }
-    if (state.snapSendMode === 'image') {
-        const wantsOriginal = document.getElementById('snap-original-toggle')?.checked;
-        const original = wantsOriginal ? await createOriginalImage(flattenSnapDraft(), peerId) : null;
-        if (wantsOriginal && !original) showToast(t('snaps.originalIsTooLargeOnly'), 'warning');
-        closeSnapModal();
-        await sendChatMessage(snapData, caption, null, null, { asImage: true, original, ...snapSaveOptions() });
-        return;
-    }
-    const secure = state.snapSettings.secureSnaps;
+    const asImage = state.snapSendMode === 'image';
+    const wantsOriginal = asImage && document.getElementById('snap-original-toggle')?.checked;
+    const secureSetting = state.snapSettings.secureSnaps;
     const views = Number(document.getElementById('snap-review-views')?.value) || state.snapSettings.views;
-    const seconds = Number(document.getElementById('snap-review-seconds')?.value ?? state.snapSettings.seconds);
+    const secondsValue = Number(document.getElementById('snap-review-seconds')?.value ?? state.snapSettings.seconds);
+    const seconds = Number.isFinite(secondsValue) ? secondsValue : 10;
+    const saveOptions = snapSaveOptions();
     closeSnapModal();
-    if (!secure) {
-        await sendChatMessage(snapData, caption, null, null, snapSaveOptions());
-        return;
-    }
-    const secureSnap = await createSecureSnap(snapData, peerId, views, Number.isFinite(seconds) ? seconds : 10);
-    await sendChatMessage(null, caption, null, secureSnap);
+    return sendInBackground(peerId, asImage ? 'image' : 'snap', async () => {
+        // Nacktbild-Warnung (nudity.js), nur wenn etwas erkannt wird; im Dating-Chat ggf. als Secure Snap.
+        const choice = await confirmNudeSend([flat], { peerId });
+        if (!choice) return false;
+        const snapData = await encodeSnapCanvas(flat, peerId);
+        if (!snapData) throw new Error('Snap could not be encoded');
+        if (choice === 'secure' || (!asImage && secureSetting)) {
+            return sendChatMessage(null, caption, null, await createSecureSnap(snapData, peerId, views, seconds), { peerId });
+        }
+        if (asImage) {
+            const original = wantsOriginal ? await createOriginalImage(flat, peerId) : null;
+            if (wantsOriginal && !original) showToast(t('snaps.originalIsTooLargeOnly'), 'warning');
+            return sendChatMessage(snapData, caption, null, null, { peerId, asImage: true, original, ...saveOptions });
+        }
+        return sendChatMessage(snapData, caption, null, null, { peerId, ...saveOptions });
+    });
 }

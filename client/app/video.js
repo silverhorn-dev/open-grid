@@ -42,21 +42,25 @@ async function sendVideoFile(file) {
         showToast(t('video.tooLargeAtMost', { value: Math.round(VIDEO_MAX_BYTES / 1024 / 1024) }), 'error');
         return;
     }
-    showToast(t('video.preparingVideo'), 'info');
-    const url = URL.createObjectURL(file);
-    let poster;
-    try {
-        poster = await captureVideoPoster(url);
-    } finally {
-        URL.revokeObjectURL(url);
-    }
-    const dataUrl = await mediaBlobToDataUrl(file);
-    if (!isSafeInlineVideo(dataUrl)) throw new Error('Unerwartetes Videoformat.');
-    const meta = { size: dataUrl.length, sha256: await sha256Base64(dataUrl), mime: file.type };
-    await sendChatMessage(poster.dataUrl, '', null, null, {
-        asImage: true,
-        original: { dataUrl, meta },
-        video: { duration: Math.round(poster.duration * 10) / 10, w: poster.w, h: poster.h }
+    // Vorbereiten (Vorschaubild, kodieren, Pruefsumme) im Hintergrund mit Platzhalter im Chat (Board T41).
+    const peerId = state.activeChatPeerId;
+    return sendInBackground(peerId, 'video', async () => {
+        const url = URL.createObjectURL(file);
+        let poster;
+        try {
+            poster = await captureVideoPoster(url);
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+        const dataUrl = await mediaBlobToDataUrl(file);
+        if (!isSafeInlineVideo(dataUrl)) throw new Error('Unerwartetes Videoformat.');
+        const meta = { size: dataUrl.length, sha256: await sha256Base64(dataUrl), mime: file.type };
+        return sendChatMessage(poster.dataUrl, '', null, null, {
+            peerId,
+            asImage: true,
+            original: { dataUrl, meta },
+            video: { duration: Math.round(poster.duration * 10) / 10, w: poster.w, h: poster.h }
+        });
     });
 }
 

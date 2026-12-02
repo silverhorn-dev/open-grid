@@ -130,6 +130,9 @@
   - [ ] projekt-release-schluessel anlegen, fingerabdruck in `PROJECT_APP_SIGNERS`
   - [ ] QR `opengrid://connect?url=...` im admin-panel / auf der info-seite
   - [ ] altersnachweis mit weiterleitung (OIDC/wallet) in der app: rueckweg ohne verifizierten app-link klaeren
+  - [ ] google wallet + sparkassen-altersnachweis (heise 2026-12, recherche: documentation/ALTERSNACHWEIS-DEUTSCHLAND.md option D) -> wartet auf entscheidung
+    - plan: `eudi`-anbieter erweitern statt neuer anbieter: signierte anfrage (`openid4vp-v1-signed`, JWS mit `x5c`, betreiber-zertifikat von google, schluessel im panel wie das OIDC-secret), verschluesselte antwort (`dc_api.jwt`), weitere doctypes (sparkasse-doctype per sandbox klaeren), wurzel `Sparkasse_IACA_Root_DE.pem` in die anker; android-app: bruecke `digitalCredential` -> credential manager (`GetDigitalCredentialOption`), weil die WebView die DC-API nicht hat
+    - offen: ZK-beweis (longfellow, eigener verifier-dienst im container?) oder nur `age_over_18`; lohnt das google-onboarding pro betreiber
   - plan: phase "umzug PWA -> app per QR" (vor der bekanntmachung)
   - plan: phase 3 push ohne browser (UnifiedPush, gleiche RFC-8291-nachrichten wie heute; FCM optional)
   - plan: phase 4 echtheit (Android Key Attestation, router prueft die kette offline mit google-wurzel + sperrliste; kein Play Integrity)

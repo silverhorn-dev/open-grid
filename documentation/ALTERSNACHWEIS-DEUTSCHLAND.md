@@ -79,16 +79,50 @@ Keine Rechtsberatung: was ein Betreiber rechtlich braucht, muss er selbst klaere
     nur "ab 18" zurueckgeben.
   - KJM bewertet das Gesamtkonzept des Betreibers, nicht nur das Modul.
 
-## Vergleich
+## Option D: Google Wallet mit Sparkassen-Altersnachweis (neu 2026-12)
 
-| | A: DE-Wallet | B: Online-Ausweis | C: KJM-Dienst |
-|---|---|---|---|
-| Neuer Code | keiner (nur Anker) | eID-Anbindung | generische OIDC-Schnittstelle |
-| Papierkram je Betreiber | keiner | BVA-Bescheid, BerCA, eID-Vertrag | Vertrag mit Dienst |
-| Kosten | 0 | 102 EUR / 3 Jahre + BerCA + eID-Dienst | pro Pruefung |
-| Daten beim Pruefer | nur ja/nein | nur ja/nein | Ausweis/Gesicht (je Dienst) |
-| Verfuegbar | ab ca. 01/2027 | sofort | sofort |
-| Passt zu self-hosted | sehr gut | schlecht | mittel |
+Stand 2026-12-02 (heise, Google-Blog 02.12.2026, Google-Entwicklerdoku).
+
+- Was: Sparkassen-Kunden legen im Online-Banking (pushTAN/chipTAN) einen
+  Altersnachweis in Google Wallet ab (Android 9+, Chrome 143+). FSM-zertifiziert;
+  KJM-Anerkennung nicht erwaehnt. Zum Start nur ein Shop (raucherpause.de), weitere
+  "in den kommenden Monaten".
+- Seite/App bekommt nur "ab 16/18 ja/nein", kein Name, kein Geburtsdatum, keine Bank.
+- Technik (passt fast zu unserem `eudi`-Anbieter): W3C Digital Credentials API,
+  OpenID4VP 1.0, ISO-mdoc (`mso_mdoc`), Pruefung gegen IACA-Wurzeln. Die Wurzel
+  "Sparkasse | Age Credential" veroeffentlicht Google (`Sparkasse_IACA_Root_DE.pem`
+  auf developers.google.com/wallet/identity/verify/supported-issuers-iaca-certs).
+  Optional Zero-Knowledge-Beweis (Longfellow ZK, Open Source, eigener Verifier-Dienst).
+- Unterschiede zu unserem `eudi`-Fluss (`openid4vp-v1-unsigned`, `dc_api`,
+  Doctypes av/pid/mDL):
+  - Google verlangt signierte Anfragen (`openid4vp-v1-signed`, JWS mit `x5c`). Das
+    Zertifikat stellt Google je Betreiber aus: Onboarding-Formular mit CSR,
+    Branding, Video eines Sandbox-Durchlaufs, Annahme der RP-AGB; Pruefung 3-5
+    Werktage; kostenlos. Ohne Signatur kein Geraetewechsel (QR am PC).
+  - Antwort in Produktion verschluesselt (`dc_api.jwt`, JWE mit ECDH-ES);
+    unverschluesselt (`dc_api`) laut Doku nur zum Ausprobieren.
+  - Doctype des Sparkassen-Nachweises nicht dokumentiert (Google-Beispiele:
+    `org.iso.18013.5.1.mDL`, `com.google.wallet.idcard.1`, `org.iso.23220.photoid.1`)
+    -> im Sandbox-Test herausfinden.
+  - Android-App: die WebView hat die Digital Credentials API nicht (laut Doku nur
+    Credential Manager nativ: `GetDigitalCredentialOption`) -> Bruecke in der App noetig.
+- Datenschutz: Regel 1 bleibt gewahrt (nur ja/nein); Google kennt durch das
+  Zertifikat aber die pruefende Seite. Der Router speichert weiter nur die Altersgruppe.
+- Selbst gehostet: machbar, aber jeder Betreiber muss sich einzeln bei Google
+  anmelden (oder ueber einen "Verifier Registrar"). Nachteil gegenueber A.
+- Bewertung: guter Weg fuer Deutschland bis zur EUDI-Wallet (01/2027) und danach
+  zusaetzlich, weil viele schon eine Sparkasse + Android haben; kein iPhone-Weg
+  (Apple unterstuetzt OpenID4VP laut Google nicht).
+
+
+| | A: DE-Wallet | B: Online-Ausweis | C: KJM-Dienst | D: Google Wallet (Sparkasse) |
+|---|---|---|---|---|
+| Neuer Code | keiner (nur Anker) | eID-Anbindung | generische OIDC-Schnittstelle | signierte Anfrage, JWE, App-Bruecke |
+| Papierkram je Betreiber | keiner | BVA-Bescheid, BerCA, eID-Vertrag | Vertrag mit Dienst | Google-Onboarding (Formular, Video, AGB) |
+| Kosten | 0 | 102 EUR / 3 Jahre + BerCA + eID-Dienst | pro Pruefung | 0 |
+| Daten beim Pruefer | nur ja/nein | nur ja/nein | Ausweis/Gesicht (je Dienst) | nur ja/nein (Google kennt die Seite) |
+| Verfuegbar | ab ca. 01/2027 | sofort | sofort | sofort (nur Android, nur Sparkasse) |
+| Passt zu self-hosted | sehr gut | schlecht | mittel | mittel |
 
 ## Empfehlung
 
@@ -121,6 +155,13 @@ Fruehere Fragen:
   `SAFETY_KEY`)?
 
 ## Quellen
+
+- Option D: https://www.heise.de/news/Sparkassen-und-Google-starten-Altersverifikation-per-Wallet-11546057.html,
+  https://blog.google/intl/de-de/produkte/android-chrome-mehr/google-pay-sparkasse/,
+  https://developers.google.com/wallet/identity/verify/accepting-ids-from-wallet-online,
+  https://developers.google.com/wallet/identity/verify/supported-issuers-iaca-certs,
+  https://developers.google.com/wallet/identity/verify/relying-party-onboarding,
+  https://github.com/google/longfellow-zk
 
 - Gebuehren und Ablauf Berechtigungszertifikat:
   https://www.bayernportal.de/dokumente/leistung/3284112666236,

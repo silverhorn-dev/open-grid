@@ -117,6 +117,17 @@ async function main() {
         await bob.evaluate(id => openProfileModal(id), aliceId);
         assert.equal(await bob.isVisible('#modal-profile-tabs'), false);
 
+        // Grid (Entdecken): Bob kennt Alice nur aus "Chat & Freunde" (Social-Profil im Cache). Die Karte zeigt
+        // trotzdem ihr Entdecken-Profil (Name und Bild aus dem Router-Eintrag), nicht das Social-Profil.
+        assert.equal(await bob.evaluate(id => state.cachedProfiles[id]?.area, aliceId), 'social');
+        await bob.evaluate(() => setAppMode('discovery'));
+        await alice.evaluate(() => registerWithWorkerGrid());
+        await waitFor(bob, async id => {
+            await refreshGrid();
+            return state.peers.find(peer => peer.id === id)?.name === 'Hot Alex';
+        }, aliceId, 30000);
+        assert.equal(await bob.evaluate(id => state.peers.find(peer => peer.id === id).fullProfile, aliceId), null, 'no social profile in the grid');
+
         assert.deepEqual(pageErrors, [], `no uncaught page errors: ${pageErrors.join(' | ')}`);
         console.log('E2E OK (separate social profile)');
     } finally {

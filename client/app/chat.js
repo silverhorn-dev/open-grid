@@ -75,14 +75,12 @@ function openProfileModal(peerId) {
         // Fordere das Profil an (wird ueber P2P oder Fallback-Cache geladen)
         // Fallback: Versuche gecachte Profildaten zu laden, falls vorhanden
         // Beim Entdecken nie das Chat-Profil eines Kontakts aus "Chat & Freunde" (grid.client.js gridProfileOf).
-        const fallback = typeof gridProfileOf === 'function' && inExploringMode() ? gridProfileOf(peerId) : state.cachedProfiles[peerId];
+        const fallback = modalProfileOf(peerId);
         if (fallback) renderProfileModalData(fallback);
     }
 
-    // Immer aktiv das neueste Profil anfragen (Handshake); beim Entdecken als Grid-Ansicht (Entdecken-Profil).
-    const gridView = inExploringMode() && typeof chatScopeOf === 'function' && chatScopeOf(peerId) === 'social'
-        && !(isMatched(peerId) && typeof isFriend === 'function' && isFriend(peerId));
-    sendSecurePayload(peerId, gridView ? { type: 'PROFILE_REQUEST', view: 'grid' } : { type: 'PROFILE_REQUEST' }).catch(logBackgroundError('openProfileModal'));
+    // Immer aktiv das neueste Profil anfragen (Handshake), mit dem eigenen Modus (matching.js profileRequestPayload).
+    sendSecurePayload(peerId, profileRequestPayload()).catch(logBackgroundError('openProfileModal'));
 
     // SWARM FALLBACK: Wenn nach 800ms noch keine direkte Antwort kam, das Mesh befragen
     setTimeout(() => {
@@ -127,6 +125,12 @@ function setProfileModalTab(tab) {
     if (profile) renderProfileModalData(profile);
 }
 
+// Profil hinter dem Popup: beim Entdecken nie das Chat-Profil eines Kontakts aus "Chat & Freunde"
+// (grid.client.js gridProfileOf), sonst das gespeicherte. Auch fuer das vergroesserte Profilbild.
+function modalProfileOf(peerId) {
+    return typeof gridProfileOf === 'function' && inExploringMode() ? gridProfileOf(peerId) : state.cachedProfiles[peerId];
+}
+
 // Was im Popup gezeigt wird: das Profil oder (Reiter "Dating") das mitgeschickte Entdecken-Profil.
 function profileModalView(profile) {
     return profileModalTab(profile) === 'dating' ? { ...profile, ...profile.discoveryProfile } : profile;
@@ -147,8 +151,7 @@ function renderProfileModalData(profile) {
     if (isSafeInlineImage(profile.avatar)) {
         const modalImage = document.getElementById('modal-profile-img');
         modalImage.src = profile.avatar;
-        const shown = typeof gridProfileOf === 'function' && inExploringMode() ? gridProfileOf(state.activeModalPeerId) : state.cachedProfiles[state.activeModalPeerId];
-        if (typeof upgradeToFullAvatar === 'function' && profile.avatar === shown?.avatar) {
+        if (typeof upgradeToFullAvatar === 'function' && profile.avatar === modalProfileOf(state.activeModalPeerId)?.avatar) {
             upgradeToFullAvatar(modalImage, state.activeModalPeerId, PROFILE_AVATAR_EDGE);
         }
     }
@@ -267,7 +270,7 @@ async function openProfileImageViewer(startImage) {
     const avatar = document.getElementById('modal-profile-img').src;
     const ownPart = typeof editingProfilePart === 'function' ? editingProfilePart() : state.myProfile;
     const fullMeta = peerId === state.myProfile.id ? ownPart.avatarFull
-        : (peerId && state.cachedProfiles[peerId] ? profileModalView(state.cachedProfiles[peerId]).avatarFull : null);
+        : (peerId && modalProfileOf(peerId) ? profileModalView(modalProfileOf(peerId)).avatarFull : null);
     const fullMedia = fullMeta?.id ? await loadMedia(fullMeta.id).catch(() => null) : null;
     const fullAvatar = fullMedia?.version === fullMeta?.version && isSafeInlineImage(fullMedia?.data) ? fullMedia.data : null;
     const gallery = [...document.querySelectorAll('#modal-gallery-container [data-viewer-image] img')].map(image => image.src);

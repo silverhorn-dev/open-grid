@@ -2,7 +2,11 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 396 · 2026-12-02
+## Build 397 · 2026-12-02
+- Behoben: das vergrößerte Profilbild im Grid-Popup war noch das Social-Profilbild
+- Behoben: wer gerade in „Chat & Freunde“ war, zeigte Fremden im Grid sein Social-Profil; das Profil richtet sich jetzt nach dem Modus dessen, der es ansieht
+
+## Build 396 · 2026-12-02 · `5291551`
 - Behoben: auch das Profil-Popup aus dem Grid zeigte bei Kontakten aus „Chat & Freunde“ deren Social-Profil; jetzt das Entdecken-Profil (außer, sie verstecken sich im Grid vor dir)
 
 ## Build 391 · 2026-12-02 · `5a7b7fb`

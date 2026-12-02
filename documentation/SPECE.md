@@ -794,14 +794,20 @@ geoeffnet hat.
 `SECURE_ENVELOPE`-Nachrichten uebertragen. Eine Profilantwort enthaelt ID,
 Avatar, Profilfelder, `version` und `updatedAt`.
 
-Grid-Ansicht (2026-12-02): oeffnet man im Entdecken-Modus das Profil eines Kontakts aus
-"Chat & Freunde", traegt die Anfrage `view: 'grid'`. Der Besitzer schickt dann sein
-Entdecken-Profil (Bereich und Schema `discovery`) mit `view: 'grid'` (signiert), ausser
+Modus der Anfrage (2026-12-02): Anfragen aus Ansichten (Profil-Popup, Grid-Vorladen)
+tragen den Modus des Anfragenden, `view: 'discovery' | 'social'` (alt `'grid'` = discovery).
+Der Besitzer antwortet ohne gemeinsamen Chat mit dem Profil dieses Modus (vorher nach dem
+eigenen aktiven Modus: Fremde aus dem Grid bekamen das Social-Profil). Mit Chat gilt der
+Bereich des Chats; ein Kontakt aus "Grid & Event" bekommt nie das Social-Profil. Anfragen
+fuer das Chat-Profil (Chatliste, Verbindungsaufbau, Freund/Match) tragen keinen Modus.
+
+Grid-Ansicht: fragt ein Kontakt aus "Chat & Freunde" im Entdecken-Modus an, schickt der
+Besitzer sein Entdecken-Profil (Bereich und Schema `discovery`) mit `view: 'grid'` (signiert), ausser
 er versteckt sich im Grid vor ihm (`gridHideFrom`) oder beide sind Match + Freund (die
 bekommen es ohnehin als `discoveryProfile`). Der Empfaenger haelt solche Antworten
 getrennt (`state.gridViewProfiles`, nur im Speicher), das Chat-Profil im Cache bleibt.
-Grid-Karten und das Popup beim Entdecken nehmen nie das Social-Profil eines Kontakts
-(`gridProfileOf`), sondern die Grid-Ansicht, den Entdecken-Teil oder das Vorschaubild
+Grid-Karten, das Popup und das vergroesserte Profilbild beim Entdecken nehmen nie das
+Social-Profil eines Kontakts (`gridProfileOf`, `modalProfileOf`), sondern die Grid-Ansicht, den Entdecken-Teil oder das Vorschaubild
 des Routers.
 
 Der bei einem direkten `KEY_HELLO` gelernte ECDSA-Schluessel wird zusammen mit

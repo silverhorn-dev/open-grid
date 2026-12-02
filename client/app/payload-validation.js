@@ -215,7 +215,7 @@ const PAYLOAD_VALIDATORS = {
         && isOptionalString(payload.snapData, MAX_INLINE_IMAGE_LENGTH),
     PRESENCE_PING: payload => isId(payload.nonce),
     PRESENCE_PONG: payload => isId(payload.nonce),
-    PROFILE_REQUEST: payload => payload.view === undefined || payload.view === 'grid',
+    PROFILE_REQUEST: payload => payload.view === undefined || ['grid', 'discovery', 'social'].includes(payload.view),
     // Gruppen (conversations.js, T36 P2a): signierter Zustand vom Admin, Austritt eines Mitglieds.
     GROUP_STATE: payload => isValidGroupStatePayload(payload['state'], payload.sig),
     GROUP_LEAVE: payload => isGroupConversationId(payload.groupId),

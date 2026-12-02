@@ -304,8 +304,9 @@ function canPeerAccessImage(peerId, imageId) {
     // Sichtbarkeit, eigenes Social-Profil; matching.js buildProfilePayloadFor).
     const parts = [state.myProfile, state.myProfile.social].filter(Boolean);
     if (parts.some(part => part.avatarFull?.id === imageId || (part.gallery || []).some(item => item.id === imageId))) {
-        const profile = buildProfilePayloadFor(peerId);
-        return [profile, profile.discoveryProfile].filter(Boolean)
+        // Dazu, was er mit seinem Modus anfragen darf (Grid-Ansicht, matching.js resolveRequestedArea).
+        const views = [null, 'discovery', 'social'].map(view => buildProfilePayloadFor(peerId, { view }));
+        return views.flatMap(profile => [profile, profile.discoveryProfile]).filter(Boolean)
             .some(view => view.avatarFull?.id === imageId || (view.gallery || []).some(item => item.id === imageId));
     }
     return getOwnAlbums().some(album => album.acl.includes(peerId) && album.items.some(item => item.id === imageId));

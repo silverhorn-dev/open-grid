@@ -157,7 +157,7 @@ function runGridPrefetch(cards) {
             gridPrefetchRequests[peerId] = now;
             const request = () => {
                 if (hasConnectionInProgress(peerId)) return;
-                sendSecurePayload(peerId, { type: 'PROFILE_REQUEST' }).catch(logBackgroundError('prefetchGridProfiles'));
+                sendSecurePayload(peerId, profileRequestPayload()).catch(logBackgroundError('prefetchGridProfiles'));
             };
             // Sehen sich beide im Grid, wuerden beide gleichzeitig verbinden. Die hoefliche Seite wartet kurz.
             if (typeof isPolitePeer === 'function' && isPolitePeer(peerId)) setTimeout(request, 1500);

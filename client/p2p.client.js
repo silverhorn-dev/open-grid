@@ -1076,7 +1076,7 @@ async function handleSecurePayload(peerId, payload, deliveredVia = 'E2EE P2P') {
             updateProfilePresence(peerId, 'online');
         }
     } else if (payload.type === 'PROFILE_REQUEST') {
-        await handleIncomingProfileRequest(peerId, payload.view === 'grid' ? 'grid' : null);
+        await handleIncomingProfileRequest(peerId, ['grid', 'discovery', 'social'].includes(payload.view) ? payload.view : null);
     } else if (payload.type === 'PROFILE_RESPONSE') {
         await handleIncomingProfileResponse(peerId, payload.signedEnvelope || payload.profile);
     } else if (payload.type === 'SWARM_PROFILE_REQUEST') {

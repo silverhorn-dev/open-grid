@@ -110,6 +110,9 @@ Stand 2026-12-02 (heise, Google-Blog 02.12.2026, Google-Entwicklerdoku).
   Zertifikat aber die pruefende Seite. Der Router speichert weiter nur die Altersgruppe.
 - Selbst gehostet: machbar, aber jeder Betreiber muss sich einzeln bei Google
   anmelden (oder ueber einen "Verifier Registrar"). Nachteil gegenueber A.
+- Entschieden 2026-12-02: bauen, beide Varianten (nur `age_over_18` und
+  Zero-Knowledge-Beweis), der Betreiber waehlt; unsere Instanz nutzt die einfache
+  Variante (`age_over_18`, ohne ZK-Dienst).
 - Bewertung: guter Weg fuer Deutschland bis zur EUDI-Wallet (01/2027) und danach
   zusaetzlich, weil viele schon eine Sparkasse + Android haben; kein iPhone-Weg
   (Apple unterstuetzt OpenID4VP laut Google nicht).

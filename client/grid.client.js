@@ -161,9 +161,13 @@ function shrinkDataUrl(dataUrl, edge) {
 // Im Entdecken-Grid nie das Social-Profil eines Kontakts (Nutzer 2026-12-02): kennt man ihn zuerst aus "Chat & Freunde",
 // liegt dessen Social-Profil im Cache (ein Profil je Peer). Dann sein Entdecken-Teil (kommt bei Match + Freund mit),
 // sonst nichts (die Karte nimmt das Vorschaubild des Routers, das ist immer das Entdecken-Profil).
+// Hat der Kontakt sein Entdecken-Profil fuer die Grid-Ansicht geschickt (`view: 'grid'`), gilt das.
 function gridProfileOf(peerId) {
     const profile = state.cachedProfiles[peerId];
-    if (!profile || profile.area !== 'social' || (typeof isSocialMode === 'function' && isSocialMode())) return profile;
+    if (typeof isSocialMode === 'function' && isSocialMode()) return profile;
+    if (state.gridViewProfiles?.[peerId]) return state.gridViewProfiles[peerId];
+    const socialContact = typeof chatScopeOf === 'function' && chatScopeOf(peerId) === 'social';
+    if (!profile || (profile.area !== 'social' && !socialContact)) return profile;
     return profile.discoveryProfile ? { ...profile, ...profile.discoveryProfile, area: 'discovery' } : null;
 }
 

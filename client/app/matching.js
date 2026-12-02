@@ -325,8 +325,24 @@ function isGalleryVisibleTo(peerId) {
     return getMyVisibility() === 1 || isConnectedPeer(peerId);
 }
 
+// Grid-Ansicht (Nutzer 2026-12-02): ein Kontakt aus "Chat & Freunde" oeffnet mein Profil im Entdecken-Grid. Er
+// bekommt dann das Entdecken-Profil (wie jeder im Grid), nicht das fuer unseren Chat. Nicht, wenn ich mich im Grid
+// vor ihm verstecke (`gridHideFrom`, Gegenstueck zu hiddenFromMyGrid). Gilt nur waehrend buildProfilePayloadFor.
+let gridViewPeerId = null;
+
+function gridViewAllowed(peerId) {
+    if (!peerId || typeof chatScopeOf !== 'function' || chatScopeOf(peerId) !== 'social') return false;
+    // Match + Freund bekommt das Entdecken-Profil ohnehin mit (Reiter "Dating | Freunde", discoveryProfileFor).
+    if (isMatched(peerId) && typeof isFriend === 'function' && isFriend(peerId)) return false;
+    const mode = state.myProfile.gridHideFrom;
+    if (!mode || mode === 'off' || isMatched(peerId)) return true;
+    if (typeof isFriend === 'function' && isFriend(peerId)) return false;
+    return !(mode === 'contacts' && (state.chatPeerIds || []).includes(peerId));
+}
+
 // Bereich, dessen Profil ein Peer sieht: die Liste des Chats mit ihm, ohne Chat der aktive Modus.
 function profileAreaForPeer(peerId) {
+    if (peerId && peerId === gridViewPeerId) return 'discovery';
     const scope = peerId && typeof chatScopeOf === 'function' ? chatScopeOf(peerId) : null;
     if (scope === 'social' || scope === 'discovery') return scope;
     return isSocialMode() ? 'social' : 'discovery';
@@ -369,7 +385,18 @@ function verifiedBadgeFor(part) {
 }
 
 // Baut das Profil, das genau dieser Peer sehen darf. `audience` bindet ein Match-Profil an ihn.
-function buildProfilePayloadFor(peerId) {
+// options.view 'grid': Anfrage aus dem Entdecken-Grid (siehe gridViewAllowed); die Antwort traegt `view: 'grid'`.
+function buildProfilePayloadFor(peerId, { view = null } = {}) {
+    gridViewPeerId = view === 'grid' && gridViewAllowed(peerId) ? peerId : null;
+    try {
+        const payload = buildProfilePayload(peerId);
+        return gridViewPeerId ? { ...payload, view: 'grid' } : payload;
+    } finally {
+        gridViewPeerId = null;
+    }
+}
+
+function buildProfilePayload(peerId) {
     const visibility = getMyVisibility();
     const part = profilePartForPeer(peerId);
     const matched = isConnectedPeer(peerId);
@@ -413,7 +440,7 @@ function buildProfilePayloadFor(peerId) {
 // Entdecken- bzw. Event-Schema. Ohne Chat (z. B. aus dem Grid) gilt der aktive Modus.
 function profileSchemaForPeer(peerId) {
     const schemas = typeof PROFILE_SCHEMAS === 'object' && PROFILE_SCHEMAS ? PROFILE_SCHEMAS : {};
-    const scope = peerId && typeof chatScopeOf === 'function' ? chatScopeOf(peerId) : null;
+    const scope = peerId && peerId === gridViewPeerId ? 'discovery' : peerId && typeof chatScopeOf === 'function' ? chatScopeOf(peerId) : null;
     if (scope === 'social') {
         const friend = typeof isFriend === 'function' && isFriend(peerId);
         return (friend && schemas.friends) || schemas.chat || schemas.friends || PROFILE_SCHEMA;

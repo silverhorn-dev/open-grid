@@ -2,7 +2,10 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 391 · 2026-12-02
+## Build 396 · 2026-12-02
+- Behoben: auch das Profil-Popup aus dem Grid zeigte bei Kontakten aus „Chat & Freunde“ deren Social-Profil; jetzt das Entdecken-Profil (außer, sie verstecken sich im Grid vor dir)
+
+## Build 391 · 2026-12-02 · `5a7b7fb`
 - Behoben: im Grid erschien das Social-Profilbild (und der Social-Name), wenn man die Person zuerst aus „Chat & Freunde“ kannte; jetzt immer das Entdecken-Profil
 - Behoben (Android-App 0.3.9): „Standort verwenden“ ließ die App abstürzen, wenn sie noch kein Standort-Recht hatte; die App fragt den Standort jetzt selbst ab
 - Behoben: beim Blättern in Alben und im Bildbetrachter sprang das Bild manchmal ohne vollständige Animation zum nächsten (vor allem bei schnellem oder unsauberem Wischen; eine abgebrochene Wischgeste blättert jetzt nicht mehr)

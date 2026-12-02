@@ -74,13 +74,15 @@ function openProfileModal(peerId) {
     } else {
         // Fordere das Profil an (wird ueber P2P oder Fallback-Cache geladen)
         // Fallback: Versuche gecachte Profildaten zu laden, falls vorhanden
-        if (state.cachedProfiles[peerId]) {
-            renderProfileModalData(state.cachedProfiles[peerId]);
-        }
+        // Beim Entdecken nie das Chat-Profil eines Kontakts aus "Chat & Freunde" (grid.client.js gridProfileOf).
+        const fallback = typeof gridProfileOf === 'function' && inExploringMode() ? gridProfileOf(peerId) : state.cachedProfiles[peerId];
+        if (fallback) renderProfileModalData(fallback);
     }
 
-    // Immer aktiv das neueste Profil anfragen (Handshake)
-    sendSecurePayload(peerId, { type: 'PROFILE_REQUEST' }).catch(logBackgroundError('openProfileModal'));
+    // Immer aktiv das neueste Profil anfragen (Handshake); beim Entdecken als Grid-Ansicht (Entdecken-Profil).
+    const gridView = inExploringMode() && typeof chatScopeOf === 'function' && chatScopeOf(peerId) === 'social'
+        && !(isMatched(peerId) && typeof isFriend === 'function' && isFriend(peerId));
+    sendSecurePayload(peerId, gridView ? { type: 'PROFILE_REQUEST', view: 'grid' } : { type: 'PROFILE_REQUEST' }).catch(logBackgroundError('openProfileModal'));
 
     // SWARM FALLBACK: Wenn nach 800ms noch keine direkte Antwort kam, das Mesh befragen
     setTimeout(() => {
@@ -145,7 +147,8 @@ function renderProfileModalData(profile) {
     if (isSafeInlineImage(profile.avatar)) {
         const modalImage = document.getElementById('modal-profile-img');
         modalImage.src = profile.avatar;
-        if (typeof upgradeToFullAvatar === 'function' && profile.avatar === state.cachedProfiles[state.activeModalPeerId]?.avatar) {
+        const shown = typeof gridProfileOf === 'function' && inExploringMode() ? gridProfileOf(state.activeModalPeerId) : state.cachedProfiles[state.activeModalPeerId];
+        if (typeof upgradeToFullAvatar === 'function' && profile.avatar === shown?.avatar) {
             upgradeToFullAvatar(modalImage, state.activeModalPeerId, PROFILE_AVATAR_EDGE);
         }
     }

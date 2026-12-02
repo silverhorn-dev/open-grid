@@ -163,7 +163,8 @@ function isValidProfileEnvelope(envelope) {
     if (!verifiedOk) return false;
     const hideOk = profile.gridHideFrom === undefined || profile.gridHideFrom === null || ['off', 'friends', 'contacts'].includes(profile.gridHideFrom);
     if (!hideOk) return false;
-    const areaOk = profile.area === undefined || profile.area === null || profile.area === 'discovery' || profile.area === 'social';
+    const areaOk = (profile.area === undefined || profile.area === null || profile.area === 'discovery' || profile.area === 'social')
+        && (profile.view === undefined || profile.view === null || profile.view === 'grid');
     // Zusaetzliches Entdecken-Profil (Match + Freund): gleiche Regeln, aber ohne weitere Verschachtelung.
     const extra = profile.discoveryProfile;
     const extraOk = extra === undefined || extra === null || (typeof extra === 'object' && !Array.isArray(extra)
@@ -214,7 +215,7 @@ const PAYLOAD_VALIDATORS = {
         && isOptionalString(payload.snapData, MAX_INLINE_IMAGE_LENGTH),
     PRESENCE_PING: payload => isId(payload.nonce),
     PRESENCE_PONG: payload => isId(payload.nonce),
-    PROFILE_REQUEST: () => true,
+    PROFILE_REQUEST: payload => payload.view === undefined || payload.view === 'grid',
     // Gruppen (conversations.js, T36 P2a): signierter Zustand vom Admin, Austritt eines Mitglieds.
     GROUP_STATE: payload => isValidGroupStatePayload(payload['state'], payload.sig),
     GROUP_LEAVE: payload => isGroupConversationId(payload.groupId),

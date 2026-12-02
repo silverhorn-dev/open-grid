@@ -289,6 +289,8 @@ const state = {
     // Medien vorladen (prefetch.js): Einstellung und laufende Album-Vorlade-Anfragen.
     mediaPrefetch: true,
     albumPrefetch: {},
+    // Entdecken-Profile von Chat-Kontakten fuer die Grid-Ansicht (`view: 'grid'`, nur im Speicher), grid.client.js.
+    gridViewProfiles: {},
     // QR-Codes (qr-scan.js): Erkenner, jsQR-Laden, Zeichenflaeche, Snap-Kamera-Pruefung.
     qrDetector: undefined,
     jsQrLoading: null,

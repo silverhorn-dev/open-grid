@@ -127,6 +127,18 @@ async function main() {
             return state.peers.find(peer => peer.id === id)?.name === 'Hot Alex';
         }, aliceId, 30000);
         assert.equal(await bob.evaluate(id => state.peers.find(peer => peer.id === id).fullProfile, aliceId), null, 'no social profile in the grid');
+        // Profil-Popup aus dem Grid: Entdecken-Profil (Grid-Ansicht), das Chat-Profil im Cache bleibt.
+        await bob.evaluate(id => openProfileModal(id), aliceId);
+        await waitFor(bob, () => document.getElementById('modal-profile-name').textContent === 'Hot Alex', null, 15000);
+        await bob.waitForTimeout(1000);
+        assert.equal(await bob.textContent('#modal-profile-name'), 'Hot Alex', 'grid popup stays on the discovery profile');
+        assert.equal(await bob.evaluate(id => state.cachedProfiles[id].fields.displayName, aliceId), 'Alex', 'chat profile kept');
+        await bob.evaluate(() => closeProfileModal());
+        await bob.evaluate(() => setAppMode('chat'));
+        await bob.evaluate(id => openProfileModal(id), aliceId);
+        await waitFor(bob, () => document.getElementById('modal-profile-name').textContent === 'Alex', null, 15000);
+        await bob.evaluate(() => closeProfileModal());
+
 
         assert.deepEqual(pageErrors, [], `no uncaught page errors: ${pageErrors.join(' | ')}`);
         console.log('E2E OK (separate social profile)');

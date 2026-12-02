@@ -794,6 +794,16 @@ geoeffnet hat.
 `SECURE_ENVELOPE`-Nachrichten uebertragen. Eine Profilantwort enthaelt ID,
 Avatar, Profilfelder, `version` und `updatedAt`.
 
+Grid-Ansicht (2026-12-02): oeffnet man im Entdecken-Modus das Profil eines Kontakts aus
+"Chat & Freunde", traegt die Anfrage `view: 'grid'`. Der Besitzer schickt dann sein
+Entdecken-Profil (Bereich und Schema `discovery`) mit `view: 'grid'` (signiert), ausser
+er versteckt sich im Grid vor ihm (`gridHideFrom`) oder beide sind Match + Freund (die
+bekommen es ohnehin als `discoveryProfile`). Der Empfaenger haelt solche Antworten
+getrennt (`state.gridViewProfiles`, nur im Speicher), das Chat-Profil im Cache bleibt.
+Grid-Karten und das Popup beim Entdecken nehmen nie das Social-Profil eines Kontakts
+(`gridProfileOf`), sondern die Grid-Ansicht, den Entdecken-Teil oder das Vorschaubild
+des Routers.
+
 Der bei einem direkten `KEY_HELLO` gelernte ECDSA-Schluessel wird zusammen mit
 der Peer-ID lokal gepinnt. Die Profilpruefung unterscheidet drei Ergebnisse:
 

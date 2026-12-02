@@ -56,6 +56,8 @@ async function signProfileData(profileData, privateKey, jwkPublic) {
         audience: profileData.audience || 'public',
         // 'discovery' | 'social' bei eigenem Social-Profil (sonst fehlt es).
         area: profileData.area || undefined,
+        // 'grid': Entdecken-Profil fuer einen Chat-Kontakt, der es im Grid ansieht (ersetzt nicht das Chat-Profil).
+        view: profileData.view === 'grid' ? 'grid' : undefined,
         // Match + Freund: zusaetzlich das Entdecken-Profil (Reiter "Dating" beim anderen).
         discoveryProfile: profileData.discoveryProfile || undefined,
         // Chat-Regeln und "Matches koennen mich adden" (nicht angezeigt, steuern nur Knoepfe beim anderen).

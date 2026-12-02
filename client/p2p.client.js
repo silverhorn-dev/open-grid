@@ -776,9 +776,9 @@ async function decryptSecurePayload(peerId, envelope) {
     return JSON.parse(new TextDecoder().decode(plaintext));
 }
 
-async function handleIncomingProfileRequest(peerId) {
+async function handleIncomingProfileRequest(peerId, view = null) {
     // Sichtbarkeit: jeder Peer bekommt nur, was seine Match-Stufe erlaubt.
-    const profilePayload = buildProfilePayloadFor(peerId);
+    const profilePayload = buildProfilePayloadFor(peerId, { view });
     const signedEnvelope = await signProfileData(profilePayload, state.myKeys.ecdsaKeyPair.privateKey, state.myKeys.jwkEcdsaPublic);
     sendSecurePayload(peerId, { type: 'PROFILE_RESPONSE', signedEnvelope }).catch(logBackgroundError('handleIncomingProfileRequest'));
 }
@@ -811,6 +811,13 @@ async function handleIncomingProfileResponse(peerId, signedEnvelopeOrProfile) {
         profile = signedEnvelopeOrProfile; // Legacy Profil ohne Signatur
     }
     if (!profile || !isProfileAudienceAcceptable(profile)) return;
+    // Grid-Ansicht eines Chat-Kontakts: getrennt halten (nur im Speicher), das Chat-Profil bleibt (grid.client.js).
+    if (profile.view === 'grid') {
+        state.gridViewProfiles[peerId] = profile;
+        if (state.activeModalPeerId === peerId && typeof inExploringMode === 'function' && inExploringMode()) renderProfileModalData(profile);
+        if (typeof scheduleGridAvatarRefresh === 'function') scheduleGridAvatarRefresh();
+        return;
+    }
     const acceptedProfile = await cachePeerProfile(peerId, profile);
     if (state.activeModalPeerId === peerId && typeof renderProfileModalData === 'function') {
         renderProfileModalData(acceptedProfile);
@@ -1069,7 +1076,7 @@ async function handleSecurePayload(peerId, payload, deliveredVia = 'E2EE P2P') {
             updateProfilePresence(peerId, 'online');
         }
     } else if (payload.type === 'PROFILE_REQUEST') {
-        await handleIncomingProfileRequest(peerId);
+        await handleIncomingProfileRequest(peerId, payload.view === 'grid' ? 'grid' : null);
     } else if (payload.type === 'PROFILE_RESPONSE') {
         await handleIncomingProfileResponse(peerId, payload.signedEnvelope || payload.profile);
     } else if (payload.type === 'SWARM_PROFILE_REQUEST') {

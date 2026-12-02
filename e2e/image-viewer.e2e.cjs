@@ -47,7 +47,8 @@ async function main() {
             for (const direction of [1, 1, -1]) {
                 stepImageViewer(direction);
                 const expectedIndex = viewer.index + direction;
-                await new Promise(resolve => setTimeout(resolve, VIEWER_SLIDE_MS + 5));
+                // Tausch erst am Ende der Animation (transitionend).
+                for (let waited = 0; viewer.animating && waited < 2000; waited += 5) await new Promise(resolve => setTimeout(resolve, 5));
                 const frames = [];
                 for (let frame = 0; frame < 20; frame++) {
                     frames.push(sample());
@@ -63,6 +64,38 @@ async function main() {
             assert.ok(frames.every(frame => frame === code[expectedIndex]), `no flicker after switching to ${expectedIndex}: ${frames.join(',')}`);
         }
         assert.equal(await page.textContent('#image-viewer-counter'), '2 / 4');
+
+        // Unsauberes Wischen (Nutzer 2026-12-02): abgebrochene Geste (Koordinaten 0) blaettert nicht.
+        const gesture = await page.evaluate(async () => {
+            const stage = document.getElementById('image-viewer-stage');
+            const rect = stage.getBoundingClientRect();
+            const y = rect.top + rect.height / 2;
+            const fire = (type, x, extra = {}) => stage.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: x, clientY: y, bubbles: true, isPrimary: true, ...extra }));
+            const settle = async () => {
+                for (let waited = 0; viewer.animating && waited < 2000; waited += 5) await new Promise(resolve => setTimeout(resolve, 5));
+                await new Promise(resolve => setTimeout(resolve, 300));
+            };
+            const before = viewer.index;
+            fire('pointerdown', rect.left + rect.width / 2);
+            fire('pointermove', rect.left + rect.width / 2 - 30);
+            fire('pointercancel', 0);
+            await settle();
+            const afterCancel = viewer.index;
+            // Schnelles Wischen: letzte Bewegung und Loslassen im selben Frame -> trotzdem mit Animation.
+            fire('pointerdown', rect.left + rect.width / 2);
+            fire('pointermove', rect.left + rect.width / 2 - 20);
+            fire('pointermove', rect.left + rect.width / 2 - 80);
+            fire('pointerup', rect.left + rect.width / 2 - 80);
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const transition = document.getElementById('image-viewer-track').style.transition;
+            const midway = viewer.animating;
+            await settle();
+            return { before, afterCancel, transition, midway, afterFlick: viewer.index };
+        });
+        assert.equal(gesture.afterCancel, gesture.before, 'cancelled gesture does not page');
+        assert.ok(gesture.transition.includes('transform'), `flick keeps the slide animation: ${gesture.transition}`);
+        assert.equal(gesture.midway, true, 'still animating after two frames');
+        assert.equal(gesture.afterFlick, gesture.before + 1, 'flick pages once');
 
         assert.deepEqual(pageErrors, [], `no uncaught page errors: ${pageErrors.join(' | ')}`);
         console.log('E2E OK (image viewer)');

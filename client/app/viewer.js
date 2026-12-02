@@ -24,6 +24,7 @@ const viewer = {
     lastTap: 0,
     frame: 0,
     animating: false,
+    refreshAfterStep: false,
     size: { width: 0, height: 0, imageWidth: 0, imageHeight: 0 }
 };
 
@@ -55,7 +56,9 @@ function replaceViewerImage(previous, next) {
     const index = viewer.images.indexOf(previous);
     if (index < 0) return false;
     viewer.images[index] = next;
-    if (index === viewer.index || Math.abs(index - viewer.index) === 1) showViewerImage();
+    // Waehrend des Blaetterns nicht neu aufbauen (setzt die Spur zurueck: Bild springt), erst danach.
+    if (viewer.animating) viewer.refreshAfterStep = true;
+    else if (index === viewer.index || Math.abs(index - viewer.index) === 1) showViewerImage();
     return true;
 }
 
@@ -159,7 +162,7 @@ function updateViewerChrome() {
 
 // Schreibt den aktuellen Zustand in den DOM, hoechstens einmal pro Frame.
 function scheduleViewerRender() {
-    if (viewer.frame) return;
+    if (viewer.frame || viewer.animating) return;
     viewer.frame = requestAnimationFrame(() => {
         viewer.frame = 0;
         renderViewer(false);
@@ -167,6 +170,12 @@ function scheduleViewerRender() {
 }
 
 function renderViewer(animate) {
+    // Ein noch ausstehender Frame (letzte Fingerbewegung) wuerde die Animation sonst ohne Uebergang
+    // ans Ziel setzen: das Bild sprang beim schnellen Wischen ohne Gleiten zum naechsten (Nutzer 2026-12-02).
+    if (viewer.frame) {
+        cancelAnimationFrame(viewer.frame);
+        viewer.frame = 0;
+    }
     const track = viewerElement('image-viewer-track');
     const image = viewerElement('image-viewer-image');
     const transition = animate ? `transform ${VIEWER_SLIDE_MS}ms cubic-bezier(0.22, 0.61, 0.36, 1)` : 'none';
@@ -194,13 +203,30 @@ function stepImageViewer(direction) {
     viewer.y = 0;
     viewer.trackOffset = -direction * viewerElement('image-viewer-stage').clientWidth;
     renderViewer(true);
-    setTimeout(() => {
+    // Erst tauschen, wenn die Spur wirklich angekommen ist (transitionend); ruckelt die Seite (Bilder werden
+    // entschluesselt/gezeichnet), lief der feste Timer frueher vor dem Ende ab und das Bild sprang.
+    const track = viewerElement('image-viewer-track');
+    let done = false;
+    const finish = () => {
+        if (done) return;
+        done = true;
+        track.removeEventListener('transitionend', onEnd);
+        clearTimeout(fallback);
         viewer.index = next;
         rotateViewerSlides(direction);
         resetViewerPosition();
         updateViewerChrome();
         viewer.animating = false;
-    }, VIEWER_SLIDE_MS);
+        if (viewer.refreshAfterStep) {
+            viewer.refreshAfterStep = false;
+            showViewerImage();
+        }
+    };
+    const onEnd = event => {
+        if (event.target === track && event.propertyName === 'transform') finish();
+    };
+    track.addEventListener('transitionend', onEnd);
+    const fallback = setTimeout(finish, VIEWER_SLIDE_MS * 3);
 }
 
 function measureViewer() {
@@ -256,15 +282,22 @@ function startDragGesture(x, y) {
 
 function handleViewerPointerDown(event) {
     if (event.target.closest('button') || viewer.animating) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+        // Zeiger schon weg (oder synthetisch): ohne Capture weiter.
+    }
     viewer.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (viewer.pointers.size === 1) {
         measureViewer();
         startDragGesture(event.clientX, event.clientY);
     } else if (viewer.pointers.size === 2) {
+        // Zweiter Finger mitten im Wischen: Spur zurueckgleiten lassen statt springen.
+        const wasOffset = viewer.trackOffset !== 0 || viewer.closeOffset !== 0;
         viewer.trackOffset = 0;
         viewer.closeOffset = 0;
         viewer.gesture = { type: 'pinch', distance: pointerDistance(), scale: viewer.scale };
+        if (wasOffset) renderViewer(true);
     }
 }
 
@@ -352,6 +385,24 @@ function handleViewerPointerUp(event) {
     }
 }
 
+// Abgebrochene Geste (Browser/System uebernimmt, z. B. bei unsauberem Wischen): nie blaettern. Frueher lief das
+// wie Loslassen; die Koordinaten eines Abbruchs sind oft 0, das sah aus wie ein weiter Wisch -> Bild sprang.
+function handleViewerPointerCancel(event) {
+    if (!viewer.pointers.has(event.pointerId)) return;
+    viewer.pointers.delete(event.pointerId);
+    if (viewer.pointers.size) return;
+    viewer.gesture = null;
+    if (viewer.animating) return;
+    viewer.trackOffset = 0;
+    viewer.closeOffset = 0;
+    if (viewer.scale <= 1.02) {
+        viewer.scale = 1;
+        viewer.x = 0;
+        viewer.y = 0;
+    }
+    renderViewer(true);
+}
+
 function handleViewerTap(event) {
     // Nacktbild-Filter: der Viewer faengt den Zeiger auf der Buehne ab (setPointerCapture), ein Klick
     // erreicht die Canvas nie. Ein Tippen deckt das unscharfe Bild deshalb hier auf (kein Zoom).
@@ -393,7 +444,7 @@ function initImageViewer() {
     stage.addEventListener('pointerdown', handleViewerPointerDown);
     stage.addEventListener('pointermove', handleViewerPointerMove);
     stage.addEventListener('pointerup', handleViewerPointerUp);
-    stage.addEventListener('pointercancel', handleViewerPointerUp);
+    stage.addEventListener('pointercancel', handleViewerPointerCancel);
     stage.addEventListener('wheel', handleViewerWheel, { passive: false });
     document.addEventListener('keydown', handleViewerKeydown, true);
 }

@@ -158,8 +158,17 @@ function shrinkDataUrl(dataUrl, edge) {
     });
 }
 
-async function fullAvatarFor(peerId, edge) {
+// Im Entdecken-Grid nie das Social-Profil eines Kontakts (Nutzer 2026-12-02): kennt man ihn zuerst aus "Chat & Freunde",
+// liegt dessen Social-Profil im Cache (ein Profil je Peer). Dann sein Entdecken-Teil (kommt bei Match + Freund mit),
+// sonst nichts (die Karte nimmt das Vorschaubild des Routers, das ist immer das Entdecken-Profil).
+function gridProfileOf(peerId) {
     const profile = state.cachedProfiles[peerId];
+    if (!profile || profile.area !== 'social' || (typeof isSocialMode === 'function' && isSocialMode())) return profile;
+    return profile.discoveryProfile ? { ...profile, ...profile.discoveryProfile, area: 'discovery' } : null;
+}
+
+async function fullAvatarFor(peerId, edge) {
+    const profile = gridProfileOf(peerId);
     const meta = profile?.avatarFull;
     if (!meta?.id || !profile.avatar) return null;
     const key = `${meta.id}:${meta.version || 1}:${edge}`;
@@ -184,7 +193,7 @@ function scheduleGridAvatarRefresh() {
 
 // Nur tauschen, wenn das Element noch das kleine Profilbild genau dieses Profils zeigt (nicht ein anderes Bild).
 function upgradeToFullAvatar(image, peerId, edge) {
-    const small = state.cachedProfiles[peerId]?.avatar;
+    const small = gridProfileOf(peerId)?.avatar;
     if (!image || !small || image.src !== small) return;
     fullAvatarFor(peerId, edge).then(url => {
         if (url && image.src === small) image.src = url;
@@ -400,7 +409,7 @@ async function fetchGridRing() {
                 // Freunde-Modus: das Grid ist ein Adressbuch nur mit Freunden.
                 .filter(peer => state.appMode !== 'friends' || isFriend(peer.id))
                 .map(peer => {
-                    const cachedProfile = state.cachedProfiles[peer.id];
+                    const cachedProfile = gridProfileOf(peer.id);
                     return {
                         ...peer,
                         // Lokaler Cache-Schluessel ist die eigene Zelle; der Router liefert keine Peer-Standorte.

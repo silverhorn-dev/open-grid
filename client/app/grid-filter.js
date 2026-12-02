@@ -134,7 +134,7 @@ async function prefetchGridFullAvatars(cards) {
     const now = Date.now();
     for (const card of cards.slice(0, GRID_AVATAR_PREFETCH_COUNT)) {
         if (isPeerBlocked(card.id) || now - (gridAvatarRequests[card.id] || 0) < GRID_PREFETCH_INTERVAL_MS) continue;
-        const meta = state.cachedProfiles[card.id]?.avatarFull;
+        const meta = (typeof gridProfileOf === 'function' ? gridProfileOf(card.id) : state.cachedProfiles[card.id])?.avatarFull;
         if (!meta?.id) continue;
         const key = `${card.id}:${meta.id}`;
         if (state.pendingImageRequests[key] === meta.version) continue;

@@ -34,13 +34,15 @@ class Bridge(
         // App-Sperre: Fingerabdruck/Gesicht vorhanden? bzw. abfragen (done(true) = erkannt).
         fun biometricAvailable(): Boolean
         fun authenticateBiometric(title: String, cancel: String, done: (Boolean) -> Unit)
+        // Standort-Recht (NativeLocation); Ergebnis spaeter ueber `done`.
+        fun requestLocationPermission(done: (Boolean) -> Unit)
     }
 
     companion object {
         const val PROTOCOL = 1
         const val OBJECT_NAME = "OpenGridNative"
         // Muss zu NATIVE_REQUEST_TYPES / NATIVE_EVENT_TYPES in client/app/native.js passen (test/android-app.test.js).
-        val REQUEST_TYPES = listOf("capabilities", "secureScreen", "takeShare", "notify", "notifications", "background", "inbox", "coreStatus", "replyResult", "recordAudio", "note", "saveFile", "biometric")
+        val REQUEST_TYPES = listOf("capabilities", "secureScreen", "takeShare", "notify", "notifications", "background", "inbox", "coreStatus", "replyResult", "recordAudio", "note", "saveFile", "biometric", "location")
         val EVENT_TYPES = listOf("shareReady", "openChat", "notificationReply", "appVisibility")
 
         fun install(webView: WebView, bridge: Bridge): Boolean {
@@ -156,6 +158,25 @@ class Bridge(
                         reply(true, JSONObject().put("available", activity.biometricAvailable()))
                     }
                 }
+                // Standort nativ (die WebView-Geolocation beendete nach dem Rechte-Dialog den Renderer). Ohne Recht nur
+                // im Fenster nachfragen; der Kern nutzt ein schon erteiltes Recht.
+                "location" -> {
+                    val answer = { location: android.location.Location? ->
+                        CrashLog.event(appContext, "location: ${if (location == null) "none" else "ok"}")
+                        reply(true, if (location == null) JSONObject().put("available", false)
+                            else JSONObject().put("latitude", location.latitude).put("longitude", location.longitude))
+                    }
+                    if (NativeLocation.permitted(appContext)) NativeLocation.current(appContext, answer)
+                    else {
+                        val activity = handler ?: return reply(true, JSONObject().put("denied", true))
+                        CrashLog.event(appContext, "permission dialog: location (native)")
+                        activity.requestLocationPermission { granted ->
+                            CrashLog.event(appContext, "permission result: location=$granted (native)")
+                            if (granted) NativeLocation.current(appContext, answer)
+                            else reply(true, JSONObject().put("denied", true))
+                        }
+                    }
+                }
                 // Kurze Diagnose-Notiz der PWA (Start mit Speicherstand), ueberlebt einen Verlust der WebView-Daten.
                 "note" -> {
                     CrashLog.event(appContext, data?.optString("text").orEmpty().take(200))
@@ -229,6 +250,7 @@ class Bridge(
         .put("audioRecorder", true)
         .put("saveFile", true)
         .put("biometric", true)
+        .put("location", true)
         .put("rendererGone", CrashLog.last(appContext) ?: JSONObject.NULL)
         .put("nativeEvents", CrashLog.events(appContext))
 

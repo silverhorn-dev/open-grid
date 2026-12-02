@@ -477,7 +477,15 @@ function isEffectivelySilent() {
     return state.gridSettings.silent || state.gridSettings.safeZones.includes(state.myProfile.geohash);
 }
 
-function getDevicePosition() {
+async function getDevicePosition() {
+    // Android-App: Standort nativ (die WebView-Geolocation liess die App nach dem Rechte-Dialog abstuerzen).
+    if (typeof isNativeApp === 'function' && isNativeApp() && nativeBridge.capabilities?.location === true) {
+        const result = await nativeCall('location', null, 30000);
+        if (Number.isFinite(result?.latitude) && Number.isFinite(result?.longitude)) {
+            return { coords: { latitude: result.latitude, longitude: result.longitude } };
+        }
+        throw new Error(result?.denied ? 'Location permission denied' : 'Location not available');
+    }
     return new Promise((resolve, reject) => {
         if (!navigator.geolocation) {
             reject(new Error('Geolocation is not supported'));

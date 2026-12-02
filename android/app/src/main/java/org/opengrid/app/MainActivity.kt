@@ -84,10 +84,16 @@ class MainActivity : FragmentActivity(), Bridge.Handler {
     private var pendingOpenChat: String? = null
     private var pageReady = false
 
+    private var locationCallback: ((Boolean) -> Unit)? = null
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        val allowed = granted.values.any { it }
+        locationCallback?.let { done ->
+            locationCallback = null
+            done(allowed)
+        }
         val (requestOrigin, callback) = pendingGeolocation ?: return@registerForActivityResult
         pendingGeolocation = null
-        callback.invoke(requestOrigin, granted.values.any { it }, false)
+        callback.invoke(requestOrigin, allowed, false)
     }
 
     // "Speichern unter" (Bridge saveFile): Inhalt bis zur Auswahl im Speicher, dann in die gewaehlte Datei.
@@ -551,6 +557,13 @@ class MainActivity : FragmentActivity(), Bridge.Handler {
             pendingSave = null
             done(false)
         }
+    }
+
+    override fun requestLocationPermission(done: (Boolean) -> Unit) {
+        if (NativeLocation.permitted(this)) return done(true)
+        locationCallback?.invoke(false)
+        locationCallback = done
+        locationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
     }
 
     override fun requestMicrophonePermission(done: (Boolean) -> Unit) {

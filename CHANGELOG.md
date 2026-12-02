@@ -2,7 +2,12 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 390 · 2026-12-01
+## Build 391 · 2026-12-02
+- Behoben: im Grid erschien das Social-Profilbild (und der Social-Name), wenn man die Person zuerst aus „Chat & Freunde“ kannte; jetzt immer das Entdecken-Profil
+- Behoben (Android-App 0.3.9): „Standort verwenden“ ließ die App abstürzen, wenn sie noch kein Standort-Recht hatte; die App fragt den Standort jetzt selbst ab
+- Behoben: beim Blättern in Alben und im Bildbetrachter sprang das Bild manchmal ohne vollständige Animation zum nächsten (vor allem bei schnellem oder unsauberem Wischen; eine abgebrochene Wischgeste blättert jetzt nicht mehr)
+
+## Build 390 · 2026-12-01 · `19256db`
 - Medien im Hintergrund: Videos, Bilder in voller Qualität und geteilte Alben holt dein Gerät direkt vom Absender, sobald er online ist, auch in der Android-App im Hintergrund; so sind sie schon da, wenn du den Chat öffnest (abschaltbar unter Einstellungen → Medien)
 - Behoben: nach dem Neuladen musste die App-Sperre erneut entsperrt werden
 

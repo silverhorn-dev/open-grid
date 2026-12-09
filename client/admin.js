@@ -1020,8 +1020,17 @@ const SCHEMA_TYPE_LABELS = {
     select: () => t('admin.schemaTypeSelect'),
     multiselect: () => t('admin.schemaTypeMultiselect'),
     description: () => t('admin.schemaTypeDescription'),
-    tag: () => t('admin.schemaTypeTag')
+    tag: () => t('admin.schemaTypeTag'),
+    boolean: () => t('admin.schemaTypeBoolean'),
+    range: () => t('admin.schemaTypeRange'),
+    date: () => t('admin.schemaTypeDate'),
+    measure: () => t('admin.schemaTypeMeasure')
 };
+// Typen mit Grenzen (bei "Datum" = Alter in Jahren), mit Laenge, filterbare Typen (Grid-Filter).
+const SCHEMA_BOUNDED_TYPES = ['number', 'measure', 'range', 'date'];
+const SCHEMA_TEXT_TYPES = ['string', 'description', 'tag'];
+const SCHEMA_FILTER_TYPES = ['number', 'measure', 'date', 'select', 'multiselect'];
+const SCHEMA_TEXT_OPTIONS = { hint: () => t('admin.schemaHint'), section: () => t('admin.schemaSection'), placeholder: () => t('admin.schemaPlaceholder') };
 const SCHEMA_BOUND_LABELS = { min: () => t('admin.schemaMin'), max: () => t('admin.schemaMax') };
 
 const schemaClone = value => JSON.parse(JSON.stringify(value ?? null));
@@ -1146,6 +1155,10 @@ function schemaFieldCard(fields, field, index, saved) {
         field.type = type.value;
         if (SCHEMA_OPTION_TYPES.includes(field.type) && !Array.isArray(field.options)) field.options = [];
         if (!SCHEMA_OPTION_TYPES.includes(field.type)) delete field.options;
+        if (field.type !== 'measure') delete field.unit;
+        else if (!field.unit) field.unit = 'cm';
+        if (!SCHEMA_BOUNDED_TYPES.includes(field.type)) { delete field.min; delete field.max; }
+        if (!SCHEMA_TEXT_TYPES.includes(field.type)) delete field.maxLength;
         markSchemaDirty();
         renderSchemaEditor();
     });
@@ -1179,11 +1192,50 @@ function schemaFieldCard(fields, field, index, saved) {
     });
     required.append(box, ` ${t('admin.schemaRequired')}`);
     extras.append(required);
-    if ((field.type || 'string') === 'number') {
+    const fieldType = field.type || 'string';
+    if (SCHEMA_FILTER_TYPES.includes(fieldType)) {
+        const filter = document.createElement('label');
+        const check = document.createElement('input');
+        Object.assign(check, { type: 'checkbox', checked: field.filterable !== false });
+        check.addEventListener('change', () => {
+            if (check.checked) delete field.filterable;
+            else field.filterable = false;
+            markSchemaDirty();
+        });
+        filter.append(check, ` ${t('admin.schemaFilterable')}`);
+        extras.append(filter);
+    }
+    const numberInput = (key, label, { min = undefined } = {}) => {
+        const input = document.createElement('input');
+        Object.assign(input, { type: 'number', value: field[key] ?? '', className: 'setting-input w-28', placeholder: label });
+        if (min !== undefined) input.min = min;
+        input.setAttribute('aria-label', label);
+        input.addEventListener('input', () => {
+            if (input.value.trim() === '') delete field[key];
+            else field[key] = Number(input.value);
+            markSchemaDirty();
+        });
+        return input;
+    };
+    if (SCHEMA_TEXT_TYPES.includes(fieldType)) extras.append(numberInput('maxLength', t('admin.schemaMaxLength'), { min: 1 }));
+    if (fieldType === 'measure') {
+        const unit = document.createElement('input');
+        Object.assign(unit, { type: 'text', value: field.unit || '', maxLength: 10, className: 'setting-input w-24', placeholder: t('admin.schemaUnit') });
+        unit.setAttribute('aria-label', t('admin.schemaUnit'));
+        unit.title = t('admin.schemaUnitHint');
+        unit.addEventListener('input', () => {
+            if (unit.value.trim()) field.unit = unit.value.trim();
+            else delete field.unit;
+            markSchemaDirty();
+        });
+        extras.append(unit);
+    }
+    if (SCHEMA_BOUNDED_TYPES.includes(fieldType)) {
         for (const bound of ['min', 'max']) {
+            const label = fieldType === 'date' ? (bound === 'min' ? t('admin.schemaMinAge') : t('admin.schemaMaxAge')) : SCHEMA_BOUND_LABELS[bound]();
             const input = document.createElement('input');
-            Object.assign(input, { type: 'number', value: field[bound] ?? '', className: 'setting-input w-24', placeholder: SCHEMA_BOUND_LABELS[bound]() });
-            input.setAttribute('aria-label', SCHEMA_BOUND_LABELS[bound]());
+            Object.assign(input, { type: 'number', value: field[bound] ?? '', className: 'setting-input w-28', placeholder: label });
+            input.setAttribute('aria-label', label);
             input.addEventListener('input', () => {
                 if (input.value.trim() === '') delete field[bound];
                 else field[bound] = Number(input.value);
@@ -1193,6 +1245,20 @@ function schemaFieldCard(fields, field, index, saved) {
         }
     }
     card.append(extras);
+    // Hinweis, Abschnitt, Platzhalter (je Sprache), eingeklappt.
+    const more = document.createElement('details');
+    more.className = 'admin-schema-more';
+    if (Object.keys(SCHEMA_TEXT_OPTIONS).some(key => field[key])) more.open = true;
+    const summary = document.createElement('summary');
+    summary.textContent = t('admin.schemaMore');
+    more.append(summary);
+    for (const [key, label] of Object.entries(SCHEMA_TEXT_OPTIONS)) {
+        more.append(schemaTextInputs(field[key], value => {
+            if (value) field[key] = value;
+            else delete field[key];
+        }, label()));
+    }
+    card.append(more);
     if (SCHEMA_OPTION_TYPES.includes(field.type)) card.append(schemaOptionsEditor(field, saved));
     return card;
 }
@@ -1265,7 +1331,14 @@ function renderSchemaPreview() {
     const preview = document.getElementById('admin-schema-preview');
     const fields = adminState.schema?.draft[adminState.schemaMode];
     if (!preview || !fields) return;
-    preview.replaceChildren(...fields.map(field => {
+    preview.replaceChildren(...fields.flatMap(field => {
+        const parts = [];
+        if (field.section) {
+            const heading = document.createElement('h4');
+            heading.className = 'profile-section-title';
+            heading.textContent = localizedText(field.section);
+            parts.push(heading);
+        }
         const row = document.createElement('label');
         row.className = 'admin-schema-preview-row';
         const label = document.createElement('span');
@@ -1276,14 +1349,27 @@ function renderSchemaPreview() {
             control = document.createElement('span');
             control.className = 'admin-schema-preview-chips';
             control.textContent = (field.options || []).map(option => localizedText(option?.label) || (option && typeof option === 'object' ? option.value : option)).join(' · ') || '–';
+        } else if (field.type === 'boolean') {
+            control = document.createElement('span');
+            control.className = 'admin-schema-preview-chips';
+            control.textContent = `${t('admin.schemaYes')} · ${t('admin.schemaNo')}`;
         } else {
             control = document.createElement(field.type === 'description' ? 'textarea' : 'input');
             control.className = 'setting-input w-full';
             control.disabled = true;
-            if (field.type === 'number') control.placeholder = [field.min, field.max].filter(value => value !== undefined).join(' – ');
+            if (field.type === 'date') control.type = 'date';
+            const bounds = [field.min, field.max].filter(value => value !== undefined).join(' – ');
+            control.placeholder = localizedText(field.placeholder) || [bounds, field.type === 'range' ? t('admin.schemaTypeRange') : '', field.unit || ''].filter(Boolean).join(' ');
         }
         row.append(label, control);
-        return row;
+        if (field.hint) {
+            const hint = document.createElement('span');
+            hint.className = 'profile-field-hint';
+            hint.textContent = localizedText(field.hint);
+            row.append(hint);
+        }
+        parts.push(row);
+        return parts;
     }));
 }
 

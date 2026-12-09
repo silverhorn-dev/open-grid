@@ -5,7 +5,10 @@
 // "Position + 1", damit bestehende "Nur zeigen fuer"-Regeln gueltig bleiben); neue Felder/Optionen bekommen
 // eine ID, die nie wiederverwendet wird (Hochwasser je Modus in `_ids`).
 
-export const PROFILE_FIELD_TYPES = ['string', 'number', 'select', 'multiselect', 'description', 'tag'];
+// Typen wie client/app/config.js PROFILE_FIELD_TYPES (P3: boolean, range, date, measure).
+export const PROFILE_FIELD_TYPES = ['string', 'number', 'select', 'multiselect', 'description', 'tag', 'boolean', 'range', 'date', 'measure'];
+const TEXT_OPTIONS = ['hint', 'section', 'placeholder'];
+const BOOLEAN_OPTIONS = ['required', 'filterable'];
 const MAX_FIELDS = 60;
 const MAX_OPTIONS = 32;
 const MAX_TEXT = 200;
@@ -51,6 +54,15 @@ export function validateProfileSchema(schema, mode = 'schema') {
             if (field[bound] !== undefined && !Number.isFinite(field[bound])) throw new Error(`${mode}.${field.key}: ${bound} must be a number`);
         }
         if (Number.isFinite(field.min) && Number.isFinite(field.max) && field.min > field.max) throw new Error(`${mode}.${field.key}: min is above max`);
+        for (const option of TEXT_OPTIONS) {
+            if (field[option] !== undefined && !validText(field[option])) throw new Error(`${mode}.${field.key}: ${option} must be text or { de, en }`);
+        }
+        for (const option of BOOLEAN_OPTIONS) {
+            if (field[option] !== undefined && typeof field[option] !== 'boolean') throw new Error(`${mode}.${field.key}: ${option} must be true or false`);
+        }
+        if (field.maxLength !== undefined && !(Number.isInteger(field.maxLength) && field.maxLength >= 1 && field.maxLength <= 5000)) throw new Error(`${mode}.${field.key}: maxLength must be 1-5000`);
+        if (field.unit !== undefined && !(typeof field.unit === 'string' && field.unit.length >= 1 && field.unit.length <= 10)) throw new Error(`${mode}.${field.key}: unit must be short text`);
+        if (type === 'measure' && !field.unit) throw new Error(`${mode}.${field.key}: measure needs a unit (e.g. cm, kg)`);
         if (['select', 'multiselect'].includes(type)) {
             if (!Array.isArray(field.options) || field.options.length === 0) throw new Error(`${mode}.${field.key}: needs options`);
             if (field.options.length > MAX_OPTIONS) throw new Error(`${mode}.${field.key}: at most ${MAX_OPTIONS} options`);

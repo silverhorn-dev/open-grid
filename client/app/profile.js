@@ -246,7 +246,15 @@ function renderProfileForm(containerId = 'dynamic-profile-form') {
         container.onchange = () => refreshProfileDirty();
     }
 
+    const inputClass = 'w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-base md:text-sm text-slate-100 focus:outline-hidden focus:border-brand-500';
     schema.forEach(field => {
+        // Abschnitt-Ueberschrift (Schema-Option `section`) ueber die ganze Breite.
+        if (field.section) {
+            const heading = document.createElement('h4');
+            heading.className = 'profile-section-title md:col-span-2';
+            heading.textContent = localizedText(field.section);
+            container.appendChild(heading);
+        }
         const wrapper = document.createElement('div');
         // Freitextfelder ("Ueber mich") nehmen die ganze Breite ein.
         wrapper.className = field.type === 'description' ? 'space-y-1 md:col-span-2' : 'space-y-1';
@@ -268,6 +276,14 @@ function renderProfileForm(containerId = 'dynamic-profile-form') {
             wrapper.appendChild(privacy);
         }
 
+        // Hinweis unter dem Feld (Schema-Option `hint`).
+        const appendHint = () => {
+            if (!field.hint) return;
+            const hint = document.createElement('p');
+            hint.className = 'profile-field-hint';
+            hint.textContent = localizedText(field.hint);
+            wrapper.appendChild(hint);
+        };
         const currentValue = part.fields[field.key] ?? localizedText(field.default) ?? '';
         if (part.fields[field.key] === undefined && field.default !== undefined) {
             part.fields[field.key] = currentValue;
@@ -296,6 +312,61 @@ function renderProfileForm(containerId = 'dynamic-profile-form') {
                 chips.appendChild(chip);
             });
             wrapper.appendChild(chips);
+            appendHint();
+            container.appendChild(wrapper);
+            return;
+        }
+        if (field.type === 'boolean') {
+            // Ja/Nein als Schalter; ohne Pflicht bleibt "keine Angabe" moeglich (Auswahl statt Schalter).
+            const choice = document.createElement('select');
+            choice.className = inputClass;
+            choice.dataset.profileField = field.key;
+            const entries = [...(field.required ? [] : [['', '–']]), ['true', t('profile.yes')], ['false', t('profile.no')]];
+            for (const [value, text] of entries) {
+                const option = document.createElement('option');
+                option.value = value;
+                option.textContent = text;
+                option.selected = String(currentValue) === value;
+                choice.appendChild(option);
+            }
+            choice.onchange = () => {
+                if (choice.value === '') delete part.fields[field.key];
+                else part.fields[field.key] = choice.value === 'true';
+            };
+            wrapper.appendChild(choice);
+            appendHint();
+            container.appendChild(wrapper);
+            return;
+        }
+        if (field.type === 'range') {
+            // Von-bis als zwei Zahlen, gespeichert als "von-bis".
+            const range = parseRangeValue(currentValue) || {};
+            const box = document.createElement('div');
+            box.className = 'profile-range';
+            box.dataset.profileField = field.key;
+            const bound = (value, key) => {
+                const input = document.createElement('input');
+                Object.assign(input, { type: 'number', inputMode: 'numeric', className: inputClass, placeholder: key === 'min' ? t('grid.filterFrom') : t('grid.filterTo') });
+                input.setAttribute('aria-label', `${localizedText(field.label)} ${input.placeholder}`);
+                if (Number.isFinite(field.min)) input.min = field.min;
+                if (Number.isFinite(field.max)) input.max = field.max;
+                if (Number.isFinite(value)) input.value = value;
+                input.dataset.bound = key;
+                return input;
+            };
+            const from = bound(range.min, 'min');
+            const to = bound(range.max, 'max');
+            const update = () => {
+                const read = input => (input.value === '' ? null : clampProfileNumber(field, Number(input.value)));
+                const text = formatRangeValue(read(from), read(to));
+                if (text) part.fields[field.key] = text;
+                else delete part.fields[field.key];
+            };
+            from.onchange = update;
+            to.onchange = update;
+            box.append(from, document.createTextNode('–'), to);
+            wrapper.appendChild(box);
+            appendHint();
             container.appendChild(wrapper);
             return;
         }
@@ -329,22 +400,49 @@ function renderProfileForm(containerId = 'dynamic-profile-form') {
             };
             input.addEventListener('input', fitHeight);
             requestAnimationFrame(fitHeight);
+        } else if (field.type === 'date') {
+            // Geburtsdatum o. ae.: bleibt auf dem Geraet, andere sehen nur das Alter.
+            input = document.createElement('input');
+            input.type = 'date';
+            input.value = typeof currentValue === 'string' ? currentValue : '';
+            // min/max im Schema = Altersgrenzen in Jahren (z. B. min 18).
+            const yearsAgo = years => {
+                const date = new Date();
+                date.setFullYear(date.getFullYear() - years);
+                return date.toISOString().slice(0, 10);
+            };
+            input.max = yearsAgo(Number.isFinite(field.min) ? field.min : 0);
+            if (Number.isFinite(field.max)) input.min = yearsAgo(field.max + 1);
         } else {
             input = document.createElement('input');
-            input.type = field.type === 'number' ? 'number' : 'text';
+            input.type = ['number', 'measure'].includes(field.type) ? 'number' : 'text';
             input.value = Array.isArray(currentValue) ? currentValue.join(', ') : currentValue;
             if (field.min !== undefined) input.min = field.min;
             if (field.max !== undefined) input.max = field.max;
+            if (field.type === 'measure') input.step = 'any';
         }
+        if (field.placeholder && 'placeholder' in input) input.placeholder = localizedText(field.placeholder);
+        if (Number.isInteger(field.maxLength) && 'maxLength' in input && input.type !== 'number') input.maxLength = field.maxLength;
 
-        input.className = 'w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-base md:text-sm text-slate-100 focus:outline-hidden focus:border-brand-500';
+        input.className = inputClass;
         if (field.type === 'description') input.classList.add('min-h-36', 'resize-y', 'leading-relaxed');
 
         input.onchange = (e) => {
             if (field.type === 'multiselect') {
                 part.fields[field.key] = Array.from(e.target.selectedOptions, option => option.value);
-            } else if (field.type === 'number') {
-                part.fields[field.key] = e.target.value === '' ? '' : Number(e.target.value);
+            } else if (['number', 'measure'].includes(field.type)) {
+                part.fields[field.key] = e.target.value === '' ? '' : clampProfileNumber(field, Number(e.target.value));
+                if (part.fields[field.key] !== '') e.target.value = part.fields[field.key];
+            } else if (field.type === 'date') {
+                const age = ageFromDate(e.target.value);
+                const outside = e.target.value && (age === null || (Number.isFinite(field.min) && age < field.min) || (Number.isFinite(field.max) && age > field.max));
+                if (outside) {
+                    showToast(t('profile.dateOutOfRange', { label: localizedText(field.label) }), 'error');
+                    e.target.value = typeof part.fields[field.key] === 'string' ? part.fields[field.key] : '';
+                    return;
+                }
+                if (e.target.value) part.fields[field.key] = e.target.value;
+                else delete part.fields[field.key];
             } else if (field.type === 'tag') {
                 part.fields[field.key] = e.target.value.split(',').map(value => value.trim()).filter(Boolean);
             } else {
@@ -352,8 +450,18 @@ function renderProfileForm(containerId = 'dynamic-profile-form') {
             }
         };
         wrapper.appendChild(input);
+        appendHint();
         container.appendChild(wrapper);
     });
+}
+
+// Zahl in die Grenzen des Schemas (min/max) legen.
+function clampProfileNumber(field, number) {
+    if (!Number.isFinite(number)) return '';
+    let value = number;
+    if (Number.isFinite(field.min)) value = Math.max(field.min, value);
+    if (Number.isFinite(field.max)) value = Math.min(field.max, value);
+    return value;
 }
 
 let resolveProfileOnboarding = null;
@@ -370,14 +478,7 @@ function openProfileOnboarding() {
 async function completeProfileOnboarding() {
     const errorOutput = document.getElementById('onboarding-profile-error');
     const button = document.getElementById('complete-onboarding-btn');
-    const missingField = PROFILE_SCHEMA.find(field => {
-        if (!field.required) return false;
-        const value = state.myProfile.fields[field.key];
-        return value === undefined
-            || value === null
-            || value === ''
-            || (Array.isArray(value) && value.length === 0);
-    });
+    const missingField = firstMissingRequired(PROFILE_SCHEMA, state.myProfile.fields);
     if (missingField) {
         errorOutput.textContent = t('profile.pleaseFillInRequiredField', { label: localizedText(missingField.label) });
         errorOutput.classList.remove('hidden');
@@ -430,6 +531,17 @@ function updateProfileSchemaFromJSON() {
 }
 
 // quiet: ohne Meldung (z. B. wenn sich nur ein unsichtbares Profil-Flag aendert).
+// Speichern-Knopf im Profil-Editor: erst Pflichtfelder (Schema-Option `required`) pruefen. Andere Wege
+// (Profilbild, Galerie, Status) speichern weiter ohne diese Pruefung.
+async function saveProfileFromEditor() {
+    const missing = firstMissingRequired(editingProfileSchema(), editingProfilePart().fields);
+    if (missing) {
+        showToast(t('profile.pleaseFillInRequiredField', { label: localizedText(missing.label) }), 'error');
+        return false;
+    }
+    return saveUserProfile();
+}
+
 async function saveUserProfile({ quiet = false } = {}) {
     state.myProfile.version = (state.myProfile.version || 0) + 1;
     state.myProfile.updatedAt = Date.now();

@@ -60,3 +60,31 @@ test('option objects are normalized: values stay a plain list, ids and labels ke
     assert.throws(() => client.validateProfileSchema([{ key: 'a', label: 'A', id: 300 }]), /invalid id/);
     assert.throws(() => client.validateProfileSchema([{ key: 'r', label: 'R', type: 'select', options: [{ id: 1, value: 'x' }, { id: 1, value: 'y' }] }]), /option id/);
 });
+
+// Board T42 P3: neue Typen, Anzeige und was nach aussen geht.
+test('new field types: date goes out as age only, values are formatted per type, required check', () => {
+    const client = loadClientConfig();
+    const schema = client.validateProfileSchema([
+        { key: 'displayName', label: 'Name' },
+        { key: 'smoker', label: 'Raucher', type: 'boolean' },
+        { key: 'seeking', label: 'Sucht Alter', type: 'range', min: 18, max: 99 },
+        { key: 'birthday', label: 'Geburtstag', type: 'date', min: 18, required: true },
+        { key: 'height', label: 'Groesse', type: 'measure', unit: 'cm', filterable: false, hint: { de: 'in cm', en: 'in cm' }, section: 'Koerper' }
+    ]);
+    const field = key => schema.find(entry => entry.key === key);
+    assert.equal(client.ageFromDate('2000-06-15', new Date(2026, 5, 14)), 25, 'day before the birthday');
+    assert.equal(client.ageFromDate('2000-06-15', new Date(2026, 5, 15)), 26);
+    assert.equal(client.ageFromDate('kaputt'), null);
+    assert.equal(typeof client.outgoingFieldValue(field('birthday'), '2000-06-15'), 'number', 'only the age leaves the device');
+    assert.equal(client.outgoingFieldValue(field('birthday'), ''), undefined);
+    assert.equal(client.outgoingFieldValue(field('height'), 180), 180);
+    assert.deepEqual({ ...client.parseRangeValue('25-40') }, { min: 25, max: 40 });
+    assert.deepEqual({ ...client.parseRangeValue('25-') }, { min: 25, max: null });
+    assert.equal(client.parseRangeValue('-'), null);
+    assert.equal(client.formatRangeValue(25, null), '25-');
+    assert.equal(client.formatProfileValue(field('seeking'), '25-40'), '25–40');
+    assert.equal(client.formatProfileValue(field('smoker'), true), client.t('profile.yes'));
+    assert.match(client.formatProfileValue(field('height'), 180), /180 cm/);
+    assert.equal(client.firstMissingRequired(schema, { displayName: 'A' }).key, 'birthday');
+    assert.equal(client.firstMissingRequired(schema, { birthday: '2000-01-01' }), null);
+});

@@ -474,8 +474,16 @@ function profileSchemaForPeer(peerId) {
 // Nur Felder des passenden Schemas gehen raus (z. B. in "Chat & Freunde" keine Dating-Details).
 function activeSchemaFields(peerId = null) {
     const fields = profilePartForPeer(peerId).fields || {};
-    const keys = new Set(['displayName', ...profileSchemaForPeer(peerId).map(field => field.key)]);
-    return Object.fromEntries(Object.entries(fields).filter(([key]) => keys.has(key)));
+    const schema = profileSchemaForPeer(peerId);
+    const byKey = new Map(schema.map(field => [field.key, field]));
+    const result = {};
+    for (const [key, value] of Object.entries(fields)) {
+        if (key !== 'displayName' && !byKey.has(key)) continue;
+        // Nach aussen nur, was der Typ erlaubt (Geburtsdatum -> Alter, Board T42 P3).
+        const outgoing = outgoingFieldValue(byKey.get(key), value);
+        if (outgoing !== undefined) result[key] = outgoing;
+    }
+    return result;
 }
 
 // Darf ein empfangenes Profil (direkt oder ueber den Schwarm) gespeichert werden?

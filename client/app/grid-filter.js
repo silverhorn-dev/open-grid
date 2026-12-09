@@ -33,10 +33,11 @@ function saveGridFilter() {
         .catch(error => logDebug(`Could not store grid filter: ${error.message}`));
 }
 
-// Felder, nach denen sich filtern laesst: Zahlen und Auswahlen aus dem aktuellen Profil-Schema.
+// Felder, nach denen sich filtern laesst: Zahlen (auch Masse und Alter aus einem Datum) und Auswahlen aus
+// dem aktuellen Profil-Schema; `filterable: false` im Schema nimmt ein Feld heraus.
 function filterableFields() {
-    return (PROFILE_SCHEMA || []).filter(field => field.type === 'number'
-        || (['select', 'multiselect'].includes(field.type) && Array.isArray(field.options) && field.options.length));
+    return (PROFILE_SCHEMA || []).filter(field => field.filterable !== false && (PROFILE_NUMERIC_TYPES.includes(field.type)
+        || (['select', 'multiselect'].includes(field.type) && Array.isArray(field.options) && field.options.length)));
 }
 
 function profileFilterActive(filter = state.gridFilter) {
@@ -65,7 +66,7 @@ function gridFilterVerdict(peerId, card = null, filter = state.gridFilter) {
     if (!profile?.fields) return 'unknown';
     for (const field of filterableFields()) {
         const value = profile.fields[field.key];
-        if (field.type === 'number') {
+        if (PROFILE_NUMERIC_TYPES.includes(field.type)) {
             const range = filter.ranges[field.key];
             if (!range || (!Number.isFinite(range.min) && !Number.isFinite(range.max))) continue;
             const number = Number(value);
@@ -243,7 +244,7 @@ function renderGridFilterPanel() {
     }
 
     filterableFields().forEach(field => {
-        if (field.type === 'number') {
+        if (PROFILE_NUMERIC_TYPES.includes(field.type)) {
             const range = filter.ranges[field.key] || {};
             const box = document.createElement('span');
             box.className = 'grid-filter-range';

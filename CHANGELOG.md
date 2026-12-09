@@ -2,7 +2,11 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 402 · 2026-12-09
+## Build 403 · 2026-12-09
+- Profilfelder können jetzt auch Ja/Nein, Von–bis, ein Datum (andere sehen nur das Alter, nie das Datum) und Maße mit Einheit sein (Größe auf Englisch in ft/in, Gewicht in lb)
+- Betreiber können Felder als Pflicht markieren, Grenzen und eine Höchstlänge setzen, Hinweise, Abschnitte und Platzhalter anzeigen und Felder aus dem Grid-Filter nehmen
+
+## Build 402 · 2026-12-09 · `d3f5e39`
 - Admin-Panel: neuer Reiter „Profil“ zum Bearbeiten der Profilfelder je Modus (Felder anlegen, sortieren, entfernen, Anzeigenamen auf Deutsch und Englisch, Auswahl-Optionen, Pflichtfeld, Vorschau); Änderungen gelten sofort für alle, ohne Neustart
 
 ## Build 401 · 2026-12-09 · `ee4792d`

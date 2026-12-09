@@ -1862,3 +1862,10 @@ body.app-locked {
 .admin-schema-option > .setting-input { max-width: 10rem; }
 .admin-schema-preview-row { display: flex; flex-direction: column; gap: 0.25rem; }
 .admin-schema-preview-chips { font-size: 0.8125rem; color: rgb(var(--slate-300)); }
+
+/* Profil-Formular: Abschnitte, Hinweise, Von-bis (Board T42 P3) */
+.profile-section-title { margin-top: 0.75rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: rgb(var(--slate-300)); }
+.profile-field-hint { font-size: 0.6875rem; color: rgb(var(--slate-500)); }
+.profile-range { display: flex; align-items: center; gap: 0.5rem; color: rgb(var(--slate-400)); }
+.admin-schema-more > summary { cursor: pointer; font-size: 0.75rem; color: rgb(var(--slate-400)); }
+.admin-schema-more { display: flex; flex-direction: column; gap: 0.375rem; }

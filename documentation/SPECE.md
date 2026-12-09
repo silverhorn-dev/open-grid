@@ -596,6 +596,27 @@ aufgeloest. Im Editor sind Schluessel und Optionswerte gespeicherter Felder
 fest; Anzeigenamen (de/en), Reihenfolge, Typ neuer Felder, Pflichtfeld und
 Min/Max sind frei.
 
+**Feldtypen und Optionen (T42 P3)**: Typen `string`, `number`, `select`,
+`multiselect`, `description`, `tag` sowie:
+- `boolean`: Wert `true`/`false`.
+- `range`: Text `"von-bis"`; eine Seite darf fehlen (`"25-"`). Text, damit
+  aeltere Clients das Profil weiter annehmen.
+- `date`: `JJJJ-MM-TT`, bleibt im eigenen Profil auf dem Geraet. Nach aussen
+  geht nur das Alter in Jahren als Zahl (`outgoingFieldValue` in
+  `activeSchemaFields`). `min`/`max` sind hier Altersgrenzen.
+- `measure`: Zahl in der Einheit `unit` (Pflicht). `cm` und `kg` werden auf
+  Englisch als ft/in bzw. lb angezeigt.
+
+Optionen je Feld:
+- `required`: Speichern-Knopf und Einrichtung pruefen es.
+- `min`/`max`: Zahl, Mass, Von-bis, Datum; Eingaben werden eingegrenzt.
+- `maxLength`: fuer Textfelder.
+- `hint`, `section`, `placeholder`: Text oder `{ de, en }`.
+- `filterable`: `false` nimmt das Feld aus dem Grid-Filter.
+
+Der Grid-Filter kennt Zahl, Mass und Alter aus einem Datum als Von-bis.
+"Nur zeigen fuer" bleibt bei Alter (`age`, Zahl) und Auswahlen.
+
 **Profil-Handshake**: Steht nach dem ersten `KEY_HELLO` noch kein Profil des
 Peers im Cache (neuer Kontakt per Einladung oder erste Nachricht), fragt der
 Client es sofort per `PROFILE_REQUEST` an; Chatliste und Kontaktleiste

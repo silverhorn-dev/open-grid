@@ -91,6 +91,9 @@ const DEFAULT_PROFILE_SCHEMA = [
     { key: 'bio', label: { de: 'Über mich', en: 'About me' }, type: 'description', default: { de: 'Hey, ich nutze OpenGrid.', en: 'Hey, I am using OpenGrid.' } }
 ];
 // Der Router liefert ein Schema pro App-Modus; aktiv ist das des gewaehlten Modus (modes.js).
+// Feldtypen (Board T42 P3, Erklaerung bei ageFromDate); vor dem ersten Pruefen der Schemas.
+const PROFILE_FIELD_TYPES = ['string', 'number', 'select', 'multiselect', 'description', 'tag', 'boolean', 'range', 'date', 'measure'];
+const PROFILE_NUMERIC_TYPES = ['number', 'measure', 'date'];
 let PROFILE_SCHEMAS = loadInjectedProfileSchemas();
 let PROFILE_SCHEMA = PROFILE_SCHEMAS.discovery || Object.values(PROFILE_SCHEMAS)[0] || DEFAULT_PROFILE_SCHEMA;
 
@@ -465,7 +468,7 @@ function validateProfileSchema(schema) {
         throw new Error('Profile schema must be a non-empty array.');
     }
 
-    const supportedTypes = new Set(['string', 'number', 'select', 'multiselect', 'description', 'tag']);
+    const supportedTypes = new Set(PROFILE_FIELD_TYPES);
     const fieldIds = new Set();
     return schema.map((field, index) => {
         // Label als Text oder je Sprache ({ de, en }, wie die eingebauten Schemas).
@@ -506,6 +509,76 @@ function validateProfileSchema(schema) {
         });
         return { ...field, options: values, optionIds: ids, ...(Object.keys(labels).length ? { optionLabels: labels } : {}) };
     });
+}
+
+// ----- Feldtypen (Board T42 P3) -----
+// boolean = true/false; range = "von-bis" als Text (z. B. "25-40", eine Seite darf fehlen); date = Datum
+// (JJJJ-MM-TT) bleibt auf dem Geraet, nach aussen geht nur das Alter in Jahren (Zahl); measure = Zahl in der
+// Einheit des Schemas (`unit`, z. B. cm oder kg), angezeigt auf Englisch in ft/in bzw. lb.
+
+function ageFromDate(value, now = new Date()) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+    if (!match) return null;
+    const [year, month, day] = match.slice(1).map(Number);
+    let age = now.getFullYear() - year;
+    if (now.getMonth() + 1 < month || (now.getMonth() + 1 === month && now.getDate() < day)) age -= 1;
+    return age >= 0 && age < 150 ? age : null;
+}
+
+function parseRangeValue(value) {
+    const match = /^\s*(\d*(?:\.\d+)?)\s*-\s*(\d*(?:\.\d+)?)\s*$/.exec(String(value ?? ''));
+    if (!match) return null;
+    const min = match[1] === '' ? null : Number(match[1]);
+    const max = match[2] === '' ? null : Number(match[2]);
+    return min === null && max === null ? null : { min, max };
+}
+
+function formatRangeValue(min, max) {
+    const side = value => (Number.isFinite(value) ? String(value) : '');
+    return Number.isFinite(min) || Number.isFinite(max) ? `${side(min)}-${side(max)}` : '';
+}
+
+// Wert, wie er an andere geht (Geburtsdatum -> Alter).
+function outgoingFieldValue(field, value) {
+    if (field?.type === 'date') return ageFromDate(value) ?? undefined;
+    return value;
+}
+
+function formatMeasure(field, value) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return String(value);
+    const english = typeof currentLanguage === 'string' && currentLanguage === 'en';
+    if (english && field.unit === 'cm') {
+        const inches = Math.round(number / 2.54);
+        return `${Math.floor(inches / 12)}' ${inches % 12}"`;
+    }
+    if (english && field.unit === 'kg') return `${Math.round(number * 2.20462)} lb`;
+    return field.unit ? `${number.toLocaleString(i18nLocale())} ${field.unit}` : number.toLocaleString(i18nLocale());
+}
+
+// Anzeige eines (fremden oder eigenen) Feldwerts.
+function formatProfileValue(field, value) {
+    if (Array.isArray(value)) return value.map(item => optionLabel(field, item)).join(', ');
+    if (field?.type === 'boolean' || typeof value === 'boolean') return value === true || value === 'true' ? t('profile.yes') : t('profile.no');
+    if (field?.type === 'date') return t('profile.ageYears', { age: typeof value === 'number' ? value : ageFromDate(value) ?? value });
+    if (field?.type === 'measure') return formatMeasure(field, value);
+    if (field?.type === 'range') {
+        const range = parseRangeValue(value);
+        if (!range) return String(value);
+        if (range.min === null) return t('profile.rangeUpTo', { max: range.max });
+        if (range.max === null) return t('profile.rangeFrom', { min: range.min });
+        return `${range.min}–${range.max}`;
+    }
+    return optionLabel(field, value);
+}
+
+function profileValueEmpty(value) {
+    return value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
+}
+
+// Erstes Pflichtfeld ohne Wert (Ja/Nein gilt immer als beantwortet, sobald es gesetzt wurde).
+function firstMissingRequired(schema, fields = {}) {
+    return (schema || []).find(field => field.required && profileValueEmpty(fields[field.key])) || null;
 }
 
 // Anzeige einer Option (Label je Sprache aus dem Schema, sonst der Wert selbst).

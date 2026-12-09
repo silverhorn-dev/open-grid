@@ -37,3 +37,17 @@ test('profile schema validation rejects broken schemas', () => {
     assert.throws(() => validateProfileSchemas({ discovery: base }, ['discovery', 'chat']), /Missing/);
     assert.throws(() => validateProfileSchemas({ discovery: base, other: base }, ['discovery']), /Unknown/);
 });
+
+test('profile schema validation: new types and options (Board T42 P3)', () => {
+    const ok = [...base,
+        { key: 'smoker', label: 'S', type: 'boolean', required: true, filterable: false },
+        { key: 'seeking', label: 'R', type: 'range', min: 18, max: 99, hint: { de: 'Alter', en: 'Age' } },
+        { key: 'birthday', label: 'B', type: 'date', min: 18, section: 'Ueber mich' },
+        { key: 'height', label: 'H', type: 'measure', unit: 'cm', placeholder: '180' },
+        { key: 'about', label: 'A', type: 'description', maxLength: 500 }];
+    assert.equal(validateProfileSchema(ok).length, ok.length);
+    assert.throws(() => validateProfileSchema([...base, { key: 'h', label: 'H', type: 'measure' }]), /unit/);
+    assert.throws(() => validateProfileSchema([...base, { key: 'h', label: 'H', required: 'yes' }]), /required/);
+    assert.throws(() => validateProfileSchema([...base, { key: 'h', label: 'H', maxLength: 0 }]), /maxLength/);
+    assert.throws(() => validateProfileSchema([...base, { key: 'h', label: 'H', hint: { de: 3 } }]), /hint/);
+});

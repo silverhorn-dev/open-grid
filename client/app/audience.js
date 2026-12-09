@@ -5,13 +5,15 @@
 // Der Router erfaehrt nichts ueber Betrachter; die Regel selbst ist fuer jeden lesbar, der die Karte
 // abruft, und ein veraenderter Client koennte sie ignorieren (Hinweis bei der Einstellung).
 //
-// Code (base64url): Byte 0 = Version, Byte 1 = Schema-Fingerabdruck (8 Bit ueber Schluessel, Typen und
-// Optionen der filterbaren Felder), dann Eintraege:
-//   Kopf = Feldnummer (Index im Profil-Schema, 0-127) | Art << 7  (Art 0 = Auswahl, 1 = Zahlenbereich)
-//   Auswahl: Laenge L (1-4) + L Byte Bitmaske (Option n = Bit n, little endian)
+// Code v2 (base64url, Board T42 P1): Byte 0 = Version 2, dann Eintraege:
+//   Kopf = Feld-ID (`id` im Schema, 1-127; ohne `id` Position + 1) | Art << 7  (Art 0 = Auswahl, 1 = Zahlenbereich)
+//   Auswahl: Laenge L (1-4) + L Byte Bitmaske (Option mit ID n = Bit n - 1, little endian)
 //   Bereich: min + max (je 1 Byte, 0-255)
-// Passt der Fingerabdruck nicht (Schema geaendert) oder ist der Code kaputt, wird die Regel ignoriert.
-const AUDIENCE_VERSION = 1;
+// Stabile IDs statt Positionen: Umsortieren oder neue Felder machen Regeln nicht mehr wertlos; unbekannte Felder und
+// Optionen werden einzeln ignoriert. v1 (Feldnummer + 8-Bit-Schema-Fingerabdruck) wird weiter gelesen.
+// Gleichlauf mit server/audience.js: test/audience-parity.test.js.
+const AUDIENCE_VERSION = 2;
+const AUDIENCE_VERSION_1 = 1;
 const AUDIENCE_RECORD_ID = 'audience-rule';
 const AUDIENCE_MAX_CODE_LENGTH = 64;
 
@@ -22,12 +24,29 @@ function audienceSchema() {
     return (state?.appMode === 'event' && schemas.event) || schemas.discovery || PROFILE_SCHEMA;
 }
 
+function schemaFieldId(field, index) {
+    return Number.isInteger(field?.id) && field.id >= 1 && field.id <= 127 ? field.id : index + 1;
+}
+
+// Optionen als Text (IDs ggf. in `optionIds`, config.js) oder { id, value } -> [{ id, value }].
+function schemaOptions(field) {
+    return (Array.isArray(field?.options) ? field.options : []).map((option, index) => {
+        const value = option && typeof option === 'object' ? option.value : option;
+        const given = option && typeof option === 'object' ? option.id : field.optionIds?.[index];
+        const id = Number.isInteger(given) && given >= 1 && given <= 32 ? given : index + 1;
+        return { id, value: String(value) };
+    }).filter(option => option.id <= 32);
+}
+
+function isAudienceFilterable(field) {
+    return field?.type === 'number' || ['select', 'multiselect'].includes(field?.type);
+}
+
 function audienceSchemaFingerprint(schema = audienceSchema()) {
     const text = (schema || []).map((field, index) => (
-        field.type === 'number' || ['select', 'multiselect'].includes(field.type)
-            ? `${index}:${field.key}:${field.type}:${(field.options || []).join(',')}` : ''
+        isAudienceFilterable(field) ? `${index}:${field.key}:${field.type}:${schemaOptions(field).map(option => option.value).join(',')}` : ''
     )).join('|');
-    // FNV-1a, auf 8 Bit gefaltet.
+    // FNV-1a, auf 8 Bit gefaltet (nur noch fuer v1-Codes).
     let hash = 0x811c9dc5;
     for (let index = 0; index < text.length; index += 1) {
         hash ^= text.charCodeAt(index);
@@ -50,32 +69,61 @@ function audienceCodeToBytes(code) {
 
 // Regel { ranges: { key: { min, max } }, options: { key: [werte] } } -> Code oder null (keine Regel).
 function encodeAudience(rule, schema = audienceSchema()) {
-    const bytes = [AUDIENCE_VERSION, audienceSchemaFingerprint(schema)];
+    const entries = [];
     (schema || []).forEach((field, index) => {
-        if (index > 127) return;
+        if (!isAudienceFilterable(field)) return;
+        const id = schemaFieldId(field, index);
         if (field.type === 'number') {
             const range = rule?.ranges?.[field.key];
             if (!range || (!Number.isFinite(range.min) && !Number.isFinite(range.max))) return;
             const clamp = value => Math.max(0, Math.min(255, Math.round(value)));
-            bytes.push(index | 0x80, clamp(Number.isFinite(range.min) ? range.min : 0), clamp(Number.isFinite(range.max) ? range.max : 255));
+            entries.push({ id, kind: 'range', min: clamp(Number.isFinite(range.min) ? range.min : 0), max: clamp(Number.isFinite(range.max) ? range.max : 255) });
             return;
         }
-        if (!['select', 'multiselect'].includes(field.type) || !Array.isArray(field.options)) return;
         const wanted = rule?.options?.[field.key];
         if (!Array.isArray(wanted) || !wanted.length) return;
         let mask = 0;
-        field.options.slice(0, 32).forEach((option, bit) => {
-            if (wanted.includes(option)) mask = (mask | (1 << bit)) >>> 0;
+        schemaOptions(field).forEach(option => {
+            if (wanted.includes(option.value)) mask = (mask | (1 << (option.id - 1))) >>> 0;
         });
-        if (!mask) return;
-        const length = mask > 0xffffff ? 4 : mask > 0xffff ? 3 : mask > 0xff ? 2 : 1;
-        bytes.push(index, length);
-        for (let byte = 0; byte < length; byte += 1) bytes.push((mask >>> (8 * byte)) & 0xff);
+        if (mask) entries.push({ id, kind: 'mask', mask });
     });
-    return bytes.length > 2 ? audienceBytesToCode(bytes) : null;
+    const bytes = [AUDIENCE_VERSION];
+    entries.sort((left, right) => left.id - right.id).forEach(entry => {
+        if (entry.kind === 'range') {
+            bytes.push(entry.id | 0x80, entry.min, entry.max);
+            return;
+        }
+        const length = entry.mask > 0xffffff ? 4 : entry.mask > 0xffff ? 3 : entry.mask > 0xff ? 2 : 1;
+        bytes.push(entry.id, length);
+        for (let byte = 0; byte < length; byte += 1) bytes.push((entry.mask >>> (8 * byte)) & 0xff);
+    });
+    return bytes.length > 1 ? audienceBytesToCode(bytes) : null;
 }
 
-// Code -> [{ index, kind: 'mask', mask } | { index, kind: 'range', min, max }] oder null (ignorieren).
+function readAudienceEntries(bytes, position) {
+    const entries = [];
+    while (position < bytes.length) {
+        const head = bytes[position];
+        const id = head & 0x7f;
+        if (head & 0x80) {
+            if (position + 3 > bytes.length) return null;
+            entries.push({ id, kind: 'range', min: bytes[position + 1], max: bytes[position + 2] });
+            position += 3;
+        } else {
+            const length = bytes[position + 1];
+            // Kopf + Laenge + L Byte Maske muessen vollstaendig da sein.
+            if (!(length >= 1 && length <= 4) || position + 2 + length > bytes.length) return null;
+            let mask = 0;
+            for (let byte = 0; byte < length; byte += 1) mask = (mask | (bytes[position + 2 + byte] << (8 * byte))) >>> 0;
+            entries.push({ id, kind: 'mask', mask });
+            position += 2 + length;
+        }
+    }
+    return entries;
+}
+
+// Code -> [{ id, kind: 'mask', mask } | { id, kind: 'range', min, max }] oder null (ignorieren).
 function decodeAudience(code, schema = audienceSchema()) {
     if (typeof code !== 'string' || !code || code.length > AUDIENCE_MAX_CODE_LENGTH || !/^[A-Za-z0-9_-]+$/.test(code)) return null;
     let bytes;
@@ -84,45 +132,45 @@ function decodeAudience(code, schema = audienceSchema()) {
     } catch {
         return null;
     }
-    if (bytes[0] !== AUDIENCE_VERSION || bytes[1] !== audienceSchemaFingerprint(schema)) return null;
-    const entries = [];
-    let position = 2;
-    while (position < bytes.length) {
-        const head = bytes[position];
-        const index = head & 0x7f;
-        if (head & 0x80) {
-            if (position + 3 > bytes.length) return null;
-            entries.push({ index, kind: 'range', min: bytes[position + 1], max: bytes[position + 2] });
-            position += 3;
-        } else {
-            const length = bytes[position + 1];
-            // Kopf + Laenge + L Byte Maske muessen vollstaendig da sein.
-            if (!(length >= 1 && length <= 4) || position + 2 + length > bytes.length) return null;
-            let mask = 0;
-            for (let byte = 0; byte < length; byte += 1) mask = (mask | (bytes[position + 2 + byte] << (8 * byte))) >>> 0;
-            entries.push({ index, kind: 'mask', mask });
-            position += 2 + length;
-        }
-    }
-    return entries;
+    if (bytes[0] === AUDIENCE_VERSION) return readAudienceEntries(bytes, 1);
+    if (bytes[0] !== AUDIENCE_VERSION_1 || bytes[1] !== audienceSchemaFingerprint(schema)) return null;
+    // v1: Feldnummer + Bits nach Position -> IDs des aktuellen (passenden) Schemas.
+    const entries = readAudienceEntries(bytes, 2);
+    if (!entries) return null;
+    return entries.map(entry => {
+        const field = (schema || [])[entry.id];
+        if (!field) return null;
+        const id = schemaFieldId(field, entry.id);
+        if (entry.kind === 'range') return { ...entry, id };
+        let mask = 0;
+        schemaOptions(field).forEach((option, position) => {
+            if ((entry.mask >>> position) & 1) mask = (mask | (1 << (option.id - 1))) >>> 0;
+        });
+        return { id, kind: 'mask', mask };
+    }).filter(Boolean);
 }
 
 // Darf ich (eigene Felder) diese Karte sehen? Ohne gueltige Regel: ja. Fehlt mir ein Wert: nein.
+// Eintraege zu Feldern, die mein Schema nicht kennt, zaehlen nicht (unbekannte Options-Bits ebenso).
 function audienceAllows(code, fields = state.myProfile?.fields || {}, schema = audienceSchema()) {
     const entries = decodeAudience(code, schema);
     if (!entries) return true;
+    const byId = new Map((schema || []).map((field, index) => [schemaFieldId(field, index), field]));
     return entries.every(entry => {
-        const field = schema[entry.index];
+        const field = byId.get(entry.id);
         if (!field) return true;
         const value = fields[field.key];
         if (entry.kind === 'range') {
             const number = Number(value);
             return value !== '' && value != null && Number.isFinite(number) && number >= entry.min && number <= entry.max;
         }
+        const options = schemaOptions(field);
+        const known = options.reduce((mask, option) => (mask | (1 << (option.id - 1))) >>> 0, 0);
+        if (!(entry.mask & known)) return true;
         const values = Array.isArray(value) ? value : value ? [value] : [];
         return values.some(item => {
-            const bit = (field.options || []).indexOf(item);
-            return bit >= 0 && bit < 32 && ((entry.mask >>> bit) & 1) === 1;
+            const option = options.find(candidate => candidate.value === item);
+            return option && ((entry.mask >>> (option.id - 1)) & 1) === 1;
         });
     });
 }
@@ -286,7 +334,7 @@ function createAudienceField(field, rule) {
         updateAudienceRule({ options });
     }, ' is-same'));
     field.options.forEach(value => {
-        chips.appendChild(chip(localizedText(value), !same && selected.has(value), `${field.key}:${value}`, () => {
+        chips.appendChild(chip(typeof optionLabel === 'function' ? optionLabel(field, value) : localizedText(value), !same && selected.has(value), `${field.key}:${value}`, () => {
             const next = new Set(same ? [] : selected);
             if (next.has(value)) next.delete(value);
             else next.add(value);
@@ -337,7 +385,7 @@ function renderAudienceMinimum() {
             if (text) parts.push(`${localizedText(field.label)} ${text}`);
         }
         const options = minimum?.options?.[field.key];
-        if (Array.isArray(options) && options.length) parts.push(`${localizedText(field.label)}: ${options.join(', ')}`);
+        if (Array.isArray(options) && options.length) parts.push(`${localizedText(field.label)}: ${options.map(value => (typeof optionLabel === 'function' ? optionLabel(field, value) : value)).join(', ')}`);
     });
     note.classList.toggle('hidden', !parts.length);
     note.textContent = parts.length ? t('audience.minimumByServer', { rule: parts.join(' · ') }) : '';

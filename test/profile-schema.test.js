@@ -44,3 +44,19 @@ test('the built-in profile schemas from the router pass the client check, chat k
         store.close();
     }
 });
+
+test('option objects are normalized: values stay a plain list, ids and labels kept; ids must be unique (Board T42 P1)', () => {
+    const client = loadClientConfig();
+    const [name, role] = client.validateProfileSchema([
+        { key: 'displayName', label: 'Name', type: 'string', id: 4 },
+        { key: 'role', label: 'Rolle', type: 'select', id: 9, options: [{ id: 3, value: 'Top', label: { de: 'Oben', en: 'Top' } }, 'Bottom'] }
+    ]);
+    assert.equal(name.id, 4);
+    assert.deepEqual([...role.options], ['Top', 'Bottom']);
+    assert.deepEqual([...role.optionIds], [3, 2]);
+    assert.equal(client.optionLabel(role, 'Top'), 'Oben');
+    assert.equal(client.optionLabel(role, 'Bottom'), 'Bottom');
+    assert.throws(() => client.validateProfileSchema([{ key: 'a', label: 'A', id: 2 }, { key: 'b', label: 'B', id: 2 }]), /used twice/);
+    assert.throws(() => client.validateProfileSchema([{ key: 'a', label: 'A', id: 300 }]), /invalid id/);
+    assert.throws(() => client.validateProfileSchema([{ key: 'r', label: 'R', type: 'select', options: [{ id: 1, value: 'x' }, { id: 1, value: 'y' }] }]), /option id/);
+});

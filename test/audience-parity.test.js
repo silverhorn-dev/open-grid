@@ -63,3 +63,19 @@ test('the router merges the operator minimum into every card', () => {
     // Ohne Mindestwert bleibt der Code unveraendert.
     assert.equal(applyAudienceMinimum(own, null, SCHEMA), own);
 });
+
+test('option objects { id, value, label }: router (raw schema) and client (normalized) agree', () => {
+    const client = loadClient();
+    const raw = [
+        { key: 'age', type: 'number', id: 5 },
+        { key: 'role', type: 'select', id: 7, options: [{ id: 3, value: 'Top', label: { de: 'Oben', en: 'Top' } }, { id: 1, value: 'Bottom' }] }
+    ];
+    const normalized = client.validateProfileSchema ? client.validateProfileSchema(raw) : raw;
+    const rule = { ranges: { age: { min: 20, max: 30 } }, options: { role: ['Top'] } };
+    const code = encodeAudience(rule, raw);
+    assert.equal(client.encodeAudience(rule, normalized), code);
+    assert.equal(client.audienceAllows(code, { age: 25, role: 'Top' }, normalized), true);
+    assert.equal(client.audienceAllows(code, { age: 25, role: 'Bottom' }, normalized), false);
+    const merged = applyAudienceMinimum(code, parseAudienceMinimum('{"ranges":{"age":{"min":22}}}', raw), raw);
+    assert.equal(client.audienceAllows(merged, { age: 21, role: 'Top' }, normalized), false);
+});

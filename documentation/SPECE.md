@@ -1693,14 +1693,18 @@ ein Schalter schaltet die Regel ab, ohne sie zu loeschen; das Badge zeigt "Regel
 ist und etwas gewaehlt ist). Sie geht als
 kurzer Binaer-Code mit der Registrierung an den Router (`audience`, Spalte
 `peers.audience`, nur die Form wird geprueft: base64url, 2-64 Zeichen) und
-kommt mit der Grid-Karte zurueck. Code: Byte 0 Version, Byte 1
-Schema-Fingerabdruck (FNV-1a ueber Schluessel/Typ/Optionen der filterbaren
-Felder, 8 Bit), dann je Feld Kopf `Feldnummer | Art << 7`; Auswahl = Laenge
-(1-4) + Bitmaske (Option n = Bit n), Bereich = min + max (je 1 Byte). Beispiel
-"Alter 21-35, Tribe Twink oder Femme" = 8 Byte, 11 Zeichen. Die App des
-Betrachters zeigt eine Karte nur, wenn das eigene Profil passt (ODER im Feld,
-UND zwischen Feldern; fehlt ein eigener Wert, passt es nicht). Falscher
-Fingerabdruck oder kaputter Code: Regel ignorieren (Karte sichtbar). Der
+kommt mit der Grid-Karte zurueck. Code v2 (Board T42 P1): Byte 0 = 2, dann je
+Feld Kopf `Feld-ID | Art << 7`; Auswahl = Laenge (1-4) + Bitmaske (Option mit
+ID n = Bit n-1), Bereich = min + max (je 1 Byte). Feld-ID = `id` im Schema
+(1-127), Options-ID = `id` einer Option `{ id, value, label }` (1-32); fehlen
+sie, gilt die Position + 1. Damit ueberleben Regeln Umsortieren, neue Felder und
+neue Optionen; Eintraege zu unbekannten Feldern oder nur unbekannten Optionen
+entfallen einzeln. v1 (Byte 1 = 8-Bit-Schema-Fingerabdruck, Kopf = Feldnummer,
+Bit = Position) wird weiter gelesen, wenn der Fingerabdruck passt, und beim
+naechsten Kodieren zu v2. Beispiel "Alter 21-35, Tribe Twink oder Femme" =
+7 Byte, 10 Zeichen. Die App des Betrachters zeigt eine Karte nur, wenn das
+eigene Profil passt (ODER im Feld, UND zwischen Feldern; fehlt ein eigener
+Wert, passt es nicht). Kaputter Code: Regel ignorieren (Karte sichtbar). Der
 Router erfaehrt nichts ueber Betrachter; die Regel ist fuer jeden lesbar, der
 die Karte abruft, und ein veraenderter Client koennte sie ignorieren (Hinweis
 bei der Einstellung).

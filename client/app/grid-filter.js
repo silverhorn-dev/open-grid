@@ -274,7 +274,7 @@ function renderGridFilterPanel() {
             const chip = document.createElement('button');
             chip.type = 'button';
             chip.className = `grid-filter-chip${selected.has(value) ? ' is-active' : ''}`;
-            chip.textContent = localizedText(value);
+            chip.textContent = optionLabel(field, value);
             chip.setAttribute('aria-pressed', String(selected.has(value)));
             chip.onclick = event => {
                 event.preventDefault();

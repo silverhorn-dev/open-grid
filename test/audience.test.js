@@ -26,8 +26,8 @@ test('the rule is a short binary code, empty rule = no code', () => {
     assert.ok(code.length <= 12, `compact: ${code} (${code.length})`);
     const entries = [...context.decodeAudience(code)].map(entry => ({ ...entry }));
     assert.deepEqual(entries, [
-        { index: 1, kind: 'range', min: 21, max: 35 },
-        { index: 3, kind: 'mask', mask: 0b0110 }
+        { id: 2, kind: 'range', min: 21, max: 35 },
+        { id: 4, kind: 'mask', mask: 0b0110 }
     ]);
 });
 
@@ -41,13 +41,54 @@ test('viewers: OR within a field, AND between fields, a missing own value does n
     assert.equal(context.audienceAllows(context.encodeAudience({ options: { role: ['Top'] } }), { role: 'Top' }), true);
 });
 
-test('a changed schema or a broken code is ignored instead of applied wrongly', () => {
+test('v2: rules follow stable field and option ids, not positions (Board T42 P1)', () => {
+    const context = loadAudience();
+    const withIds = [
+        { key: 'displayName', type: 'string', id: 1 },
+        { key: 'age', type: 'number', id: 2 },
+        { key: 'role', type: 'select', id: 3, options: ['Top', 'Bottom', 'Versatile', 'Side'], optionIds: [1, 2, 3, 4] },
+        { key: 'tribes', type: 'multiselect', id: 4, options: ['Bear', 'Twink', 'Femme', 'Otter'], optionIds: [1, 2, 3, 4] }
+    ];
+    const code = context.encodeAudience({ ranges: { age: { min: 21, max: 35 } }, options: { role: ['Top'], tribes: ['Femme'] } }, withIds);
+    // Umsortiert, neues Feld vorne, Optionen umsortiert und eine neu: die Regel gilt unveraendert weiter.
+    const reordered = [
+        { key: 'height', type: 'number', id: 9 },
+        withIds[3] && { ...withIds[3], options: ['Femme', 'Otter', 'Bear', 'Twink', 'Cub'], optionIds: [3, 4, 1, 2, 5] },
+        { ...withIds[2], options: ['Side', 'Top', 'Bottom', 'Versatile'], optionIds: [4, 1, 2, 3] },
+        withIds[1],
+        withIds[0]
+    ];
+    assert.equal(context.audienceAllows(code, { age: 25, role: 'Top', tribes: ['Femme'] }, reordered), true);
+    assert.equal(context.audienceAllows(code, { age: 25, role: 'Side', tribes: ['Femme'] }, reordered), false, 'role still applies');
+    assert.equal(context.audienceAllows(code, { age: 25, role: 'Top', tribes: ['Cub'] }, reordered), false, 'tribes still applies');
+    // Feld entfernt: dieser Teil entfaellt, der Rest gilt.
+    const withoutRole = reordered.filter(field => field.key !== 'role');
+    assert.equal(context.audienceAllows(code, { age: 25, role: 'Side', tribes: ['Femme'] }, withoutRole), true);
+    assert.equal(context.audienceAllows(code, { age: 40, tribes: ['Femme'] }, withoutRole), false, 'age still applies');
+    // Gewaehlte Option entfernt: dieser Teil entfaellt statt alle auszusperren.
+    const withoutFemme = reordered.map(field => (field.key === 'tribes' ? { ...field, options: ['Bear'], optionIds: [1] } : field));
+    assert.equal(context.audienceAllows(code, { age: 25, role: 'Top', tribes: ['Bear'] }, withoutFemme), true);
+});
+
+test('v1 codes (field number + fingerprint) are still read and mapped to ids', () => {
+    const context = loadAudience();
+    // v1-Code von Hand: Version 1, Fingerabdruck, Alter (Feld 1) 21-35, Rolle (Feld 2) Bit 0 = Top.
+    const bytes = [1, context.audienceSchemaFingerprint(SCHEMA), 1 | 0x80, 21, 35, 2, 1, 0b0001];
+    const code = Buffer.from(bytes).toString('base64url');
+    assert.deepEqual([...context.decodeAudience(code, SCHEMA)].map(entry => ({ ...entry })), [
+        { id: 2, kind: 'range', min: 21, max: 35 },
+        { id: 3, kind: 'mask', mask: 0b0001 }
+    ]);
+    assert.equal(context.audienceAllows(code, { age: 25, role: 'Top' }, SCHEMA), true);
+    assert.equal(context.audienceAllows(code, { age: 25, role: 'Bottom' }, SCHEMA), false);
+    const changed = [...SCHEMA.slice(0, 2), { key: 'role', type: 'select', options: ['Top', 'Bottom'] }, SCHEMA[3]];
+    assert.equal(context.decodeAudience(code, changed), null, 'v1 with another schema is ignored');
+});
+
+test('a broken code is ignored instead of applied wrongly', () => {
     const context = loadAudience();
     const code = context.encodeAudience({ options: { role: ['Top'] } });
-    const changed = [...SCHEMA.slice(0, 2), { key: 'role', type: 'select', options: ['Top', 'Bottom'] }, SCHEMA[3]];
-    assert.equal(context.decodeAudience(code, changed), null, 'fingerprint differs');
-    assert.equal(context.audienceAllows(code, { role: 'Bottom' }, changed), true, 'ignored -> visible');
     assert.equal(context.decodeAudience('!!'), null);
-    assert.equal(context.decodeAudience(code.slice(0, -2)), null, 'truncated');
+    assert.equal(context.decodeAudience(code.slice(0, -1)), null, 'truncated');
     assert.equal(context.audienceAllows(undefined, {}), true, 'no rule');
 });

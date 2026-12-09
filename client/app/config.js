@@ -456,13 +456,18 @@ function findProfileField(key) {
     return null;
 }
 
+// Prueft ein Schema und normalisiert es (Board T42 P1): Optionen duerfen auch `{ id, value, label }` sein; danach
+// ist `options` immer eine Liste von Werten (wie bisher, fuer Formular, Filter, Anzeige), dazu `optionIds` (stabile
+// IDs fuer "nur zeigen fuer", audience.js) und `optionLabels` (Anzeige je Sprache, optionLabel). Feld-`id` (1-127)
+// und Options-IDs (1-32) muessen eindeutig sein; ohne sie gilt die Position + 1.
 function validateProfileSchema(schema) {
     if (!Array.isArray(schema) || schema.length === 0) {
         throw new Error('Profile schema must be a non-empty array.');
     }
 
     const supportedTypes = new Set(['string', 'number', 'select', 'multiselect', 'description', 'tag']);
-    schema.forEach((field) => {
+    const fieldIds = new Set();
+    return schema.map((field, index) => {
         // Label als Text oder je Sprache ({ de, en }, wie die eingebauten Schemas).
         const label = field?.label;
         const validLabel = typeof label === 'string'
@@ -476,8 +481,37 @@ function validateProfileSchema(schema) {
         if (['select', 'multiselect'].includes(field.type) && !Array.isArray(field.options)) {
             throw new Error(`Field "${field.key}" requires an options array.`);
         }
+        if (field.id !== undefined && !(Number.isInteger(field.id) && field.id >= 1 && field.id <= 127)) {
+            throw new Error(`Field "${field.key}" has an invalid id.`);
+        }
+        const fieldId = field.id ?? index + 1;
+        if (fieldIds.has(fieldId)) throw new Error(`Field id ${fieldId} is used twice.`);
+        fieldIds.add(fieldId);
+        if (!Array.isArray(field.options)) return field;
+        const optionIds = new Set();
+        const values = [];
+        const ids = [];
+        const labels = {};
+        field.options.forEach((option, position) => {
+            const isObject = option && typeof option === 'object';
+            const value = String(isObject ? option.value : option);
+            const id = isObject && option.id !== undefined ? option.id : position + 1;
+            if (!Number.isInteger(id) || id < 1 || id > 32 || optionIds.has(id)) {
+                throw new Error(`Field "${field.key}" has an invalid or duplicate option id.`);
+            }
+            optionIds.add(id);
+            values.push(value);
+            ids.push(id);
+            if (isObject && option.label) labels[value] = option.label;
+        });
+        return { ...field, options: values, optionIds: ids, ...(Object.keys(labels).length ? { optionLabels: labels } : {}) };
     });
-    return schema;
+}
+
+// Anzeige einer Option (Label je Sprache aus dem Schema, sonst der Wert selbst).
+function optionLabel(field, value) {
+    const label = field?.optionLabels?.[value];
+    return label ? localizedText(label) : String(value);
 }
 
 function getOrCreateNodeId() {

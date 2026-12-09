@@ -192,7 +192,7 @@ function renderProfileModalData(profile) {
         label.textContent = localizedText(field.label);
         const content = document.createElement('div');
         content.className = 'text-slate-200';
-        content.textContent = Array.isArray(value) ? value.join(', ') : String(value);
+        content.textContent = Array.isArray(value) ? value.map(item => optionLabel(field, item)).join(', ') : optionLabel(field, value);
         card.append(label, content);
         container.appendChild(card);
     });

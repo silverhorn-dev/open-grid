@@ -284,7 +284,7 @@ function renderProfileForm(containerId = 'dynamic-profile-form') {
                 const chip = document.createElement('button');
                 chip.type = 'button';
                 chip.className = `grid-filter-chip${selected.has(optionValue) ? ' is-active' : ''}`;
-                chip.textContent = localizedText(optionValue);
+                chip.textContent = optionLabel(field, optionValue);
                 chip.setAttribute('aria-pressed', String(selected.has(optionValue)));
                 chip.onclick = () => {
                     if (selected.has(optionValue)) selected.delete(optionValue);
@@ -312,7 +312,7 @@ function renderProfileForm(containerId = 'dynamic-profile-form') {
             field.options.forEach((optionValue) => {
                 const option = document.createElement('option');
                 option.value = optionValue;
-                option.textContent = optionValue;
+                option.textContent = optionLabel(field, optionValue);
                 option.selected = Array.isArray(currentValue)
                     ? currentValue.includes(optionValue)
                     : currentValue === optionValue;

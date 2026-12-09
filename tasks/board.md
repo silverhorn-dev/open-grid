@@ -846,13 +846,13 @@
   - plan: bild/entwurf sofort flach machen und fenster schliessen; nachricht gleich als "wartet" (uhr) in den chat; pruefen/kodieren/senden danach im hintergrund; nacktbild-warnung (nur wenn etwas erkannt wird) als eigener dialog danach (abbrechen = nachricht wieder weg, nichts gesendet); fehler -> nachricht mit "nicht gesendet" + erneut senden
 
 
-## T42 Profil-Schema: naechste Ausbaustufe (nutzer 2026-12-09, besprechen)
-- [ ] weitere ausbaustufe des profil-schemas; umfang mit dem nutzer klaeren, bausteine als vorschlag:
-  - stand heute: schema als JSON in `PROFILE_SCHEMA` / `PROFILE_SCHEMAS` (compose.yaml), typen `string`, `number`, `select`, `multiselect`, `description`, `tag`; label text oder je sprache; `privateFields` je nutzer; "nur zeigen fuer" haengt an der feldnummer (schema-aenderung -> regel wird ignoriert)
-  - stabile feld-IDs statt feldnummer (audience-codes, filter, alte profile ueberleben umsortieren/einfuegen), schema-version + migration
-  - schema-editor im admin-panel (felder anlegen/sortieren/uebersetzen, vorschau je modus) statt JSON in der compose-datei
-  - neue feldtypen: ja/nein, bereich (von-bis, z. B. gesuchtes alter), datum (nur alter daraus ableiten), groesse/gewicht mit einheit, emoji-/icon-auswahl
-  - feld-optionen: pflichtfeld, min/max/laenge, platzhalter/hinweis, abschnitte/gruppen, sortierung, `filterable` (im grid-filter anbieten), `searchable`
-  - sichtbarkeit je feld: alle / nur matches / nur freunde (statt nur "privat" je nutzer), beim besitzer durchgesetzt wie heute
-  - bedingte felder (feld B nur, wenn feld A = x)
-  - vererbung zwischen modi (gemeinsame basis + zusaetze je modus statt kompletter kopien)
+## T42 Profil-Schema: naechste Ausbaustufe (nutzer 2026-12-09)
+- entschieden (nutzer 2026-12-09): alle vier bausteine (feld-IDs + editor, neue typen + optionen, sichtbarkeit je feld, bedingt + vererbung); reihenfolge: wisch-bug -> T42 -> google wallet (dabei anti-cheat weiterentwickeln)
+- stand vorher: schema als JSON in `PROFILE_SCHEMA` / `PROFILE_SCHEMAS` (compose.yaml), typen `string`, `number`, `select`, `multiselect`, `description`, `tag`; profildaten haengen am `key` (stabil); nur der "nur zeigen fuer"-code (audience.js, client + server) nutzt feldnummer (index) + options-bitmaske nach position + 8-bit-fingerabdruck des ganzen schemas -> jede aenderung am schema macht alle regeln wertlos
+- [ ] P1 stabile IDs: feld `id` (1-127) und options-`id` (optionen auch als `{ id, value, label }`); fehlen sie (alte schemas), id = position + 1 wie bisher; audience-code v2: kopf = feld-id, bits = options-id, kein schema-fingerabdruck mehr (unbekanntes feld/option -> eintrag ignoriert), v1 wird weiter gelesen; server `audience.js` (AUDIENCE_MINIMUM) gleich; tests client + server
+- [ ] P2 schema-editor im admin-panel: schemas in der router-DB (env = startwert), live an die clients (`/api/config` `profileSchemas`), je modus felder anlegen/sortieren/loeschen, label + optionen de/en, typ; IDs vergibt der editor (nie wiederverwenden); vorschau des formulars; pruefung wie `validateProfileSchema` auf dem server
+- [ ] P3 neue typen + optionen: `boolean`, `range` (von-bis, z. B. gesuchtes alter), `date` (geburtsdatum bleibt lokal, raus geht nur das alter), `measure` (zahl + einheit, anzeige cm/ft bzw. kg/lb je sprache); optionen `required`, `min`/`max`/`maxLength`, `hint`, `section` (abschnitt-ueberschrift), `filterable` (grid-filter), `placeholder`
+- [ ] P4 sichtbarkeit je feld: schema-standard `visibility` 'all' | 'matches' | 'friends', nutzer kann je feld enger stellen (ersetzt/erweitert `privateFields`); durchgesetzt in `buildProfilePayload` beim besitzer
+- [ ] P5 bedingte felder: `showIf { field, in: [...] }` (bzw. `equals` fuer boolean); formular blendet aus, nicht sichtbare felder gehen nicht raus
+- [ ] P6 vererbung: `PROFILE_SCHEMAS` kann `base` + je modus `{ extends: 'base', add: [...], hide: [ids], override: {...} }`; der router loest es zu fertigen listen je modus auf (clients unveraendert), editor zeigt basis + zusaetze
+- je phase: tests (unit + e2e `profile-schema`), SPECE/README/USE-CASE, ein changy

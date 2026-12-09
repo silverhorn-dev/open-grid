@@ -2,7 +2,7 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 400 · 2026-12-09
+## Build 399 · 2026-12-09 · `4b3ca7a`
 - Behoben: Galerie und Albenübersicht ließen sich nur über die Bilder nach unten wegwischen; jetzt auch über die Kopfzeile und den Bereich darüber
 
 ## Build 397 · 2026-12-02 · `a139595`

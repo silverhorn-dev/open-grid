@@ -75,9 +75,6 @@ test('new field types: date goes out as age only, values are formatted per type,
     assert.equal(client.ageFromDate('2000-06-15', new Date(2026, 5, 14)), 25, 'day before the birthday');
     assert.equal(client.ageFromDate('2000-06-15', new Date(2026, 5, 15)), 26);
     assert.equal(client.ageFromDate('kaputt'), null);
-    assert.equal(typeof client.outgoingFieldValue(field('birthday'), '2000-06-15'), 'number', 'only the age leaves the device');
-    assert.equal(client.outgoingFieldValue(field('birthday'), ''), undefined);
-    assert.equal(client.outgoingFieldValue(field('height'), 180), 180);
     assert.deepEqual({ ...client.parseRangeValue('25-40') }, { min: 25, max: 40 });
     assert.deepEqual({ ...client.parseRangeValue('25-') }, { min: 25, max: null });
     assert.equal(client.parseRangeValue('-'), null);
@@ -87,4 +84,5 @@ test('new field types: date goes out as age only, values are formatted per type,
     assert.match(client.formatProfileValue(field('height'), 180), /180 cm/);
     assert.equal(client.firstMissingRequired(schema, { displayName: 'A' }).key, 'birthday');
     assert.equal(client.firstMissingRequired(schema, { birthday: '2000-01-01' }), null);
+    assert.throws(() => client.validateProfileSchema([{ key: 'displayName', label: 'N' }, { key: 'x', label: 'X', visibility: 'secret' }]), /visibility/);
 });

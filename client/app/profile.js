@@ -202,8 +202,13 @@ async function renderEditGallery() {
 // ----- Ungespeicherte Aenderungen -----
 // Felder schreiben bei "change" in state.myProfile.fields; gespeichert (verteilt) wird erst mit
 // "Speichern". Solange etwas abweicht, steht unten eine Leiste mit Verwerfen/Speichern.
+// Stand fuer "ungespeichert": Felder plus Sichtbarkeit je Feld (Board T42 P4).
+function profileEditState() {
+    return JSON.stringify({ fields: editingProfilePart().fields || {}, fieldVisibility: state.myProfile.fieldVisibility || {}, privateFields: state.myProfile.privateFields || [] });
+}
+
 function snapshotProfileFields() {
-    state.profileSnapshot = JSON.stringify(editingProfilePart().fields || {});
+    state.profileSnapshot = profileEditState();
     setProfileDirty(false);
 }
 
@@ -213,11 +218,16 @@ function setProfileDirty(dirty) {
 }
 
 function refreshProfileDirty() {
-    setProfileDirty(state.profileSnapshot !== null && JSON.stringify(editingProfilePart().fields || {}) !== state.profileSnapshot);
+    setProfileDirty(state.profileSnapshot !== null && profileEditState() !== state.profileSnapshot);
 }
 
 function discardProfileChanges() {
-    if (state.profileSnapshot) editingProfilePart().fields = JSON.parse(state.profileSnapshot);
+    if (state.profileSnapshot) {
+        const snapshot = JSON.parse(state.profileSnapshot);
+        editingProfilePart().fields = snapshot.fields;
+        state.myProfile.fieldVisibility = snapshot.fieldVisibility;
+        state.myProfile.privateFields = snapshot.privateFields;
+    }
     setProfileDirty(false);
     renderProfileForm();
 }
@@ -263,17 +273,9 @@ function renderProfileForm(containerId = 'dynamic-profile-form') {
         label.className = 'text-xs font-bold text-slate-400';
         label.textContent = localizedText(field.label) + (field.required ? ' *' : '');
         wrapper.appendChild(label);
-        // Sichtbarkeitsstufe 2: einzelne Felder nur fuer Matches.
-        if (containerId === 'dynamic-profile-form' && getMyVisibility() === 2) {
-            const privacy = document.createElement('label');
-            privacy.className = 'ml-3 inline-flex items-center gap-1 text-[11px] text-slate-400 cursor-pointer';
-            const checkbox = document.createElement('input');
-            checkbox.type = 'checkbox';
-            checkbox.className = 'accent-brand-500';
-            checkbox.checked = (state.myProfile.privateFields || []).includes(field.key);
-            checkbox.onchange = () => togglePrivateField(field.key, checkbox.checked);
-            privacy.append(checkbox, document.createTextNode(t('profile.matchesOnly')));
-            wrapper.appendChild(privacy);
+        // Sichtbarkeit je Feld (Board T42 P4): nie lockerer als der Standard des Schemas.
+        if (containerId === 'dynamic-profile-form' && field.key !== 'displayName' && getMyVisibility() !== 3) {
+            wrapper.appendChild(fieldVisibilityControl(field));
         }
 
         // Hinweis unter dem Feld (Schema-Option `hint`).
@@ -453,6 +455,34 @@ function renderProfileForm(containerId = 'dynamic-profile-form') {
         appendHint();
         container.appendChild(wrapper);
     });
+}
+
+const FIELD_VISIBILITY_LABELS = { all: () => t('profile.visibleAll'), matches: () => t('profile.visibleMatches'), friends: () => t('profile.visibleFriends') };
+
+function fieldVisibilityControl(field) {
+    const minimum = fieldVisibilityRank(field.visibility);
+    const allowed = FIELD_VISIBILITY_LEVELS.slice(minimum);
+    const current = fieldVisibilityOf(field);
+    if (allowed.length === 1) {
+        const fixed = document.createElement('span');
+        fixed.className = 'profile-field-visibility';
+        fixed.innerHTML = '<i class="fa-solid fa-lock"></i>';
+        fixed.append(` ${FIELD_VISIBILITY_LABELS[current]()}`);
+        return fixed;
+    }
+    const select = document.createElement('select');
+    select.className = 'profile-field-visibility';
+    select.dataset.fieldVisibility = field.key;
+    select.setAttribute('aria-label', t('profile.fieldVisibility', { label: localizedText(field.label) }));
+    for (const level of allowed) {
+        const option = document.createElement('option');
+        option.value = level;
+        option.textContent = FIELD_VISIBILITY_LABELS[level]();
+        option.selected = level === current;
+        select.appendChild(option);
+    }
+    select.onchange = () => setFieldVisibility(field.key, select.value);
+    return select;
 }
 
 // Zahl in die Grenzen des Schemas (min/max) legen.

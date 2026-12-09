@@ -617,6 +617,19 @@ Optionen je Feld:
 Der Grid-Filter kennt Zahl, Mass und Alter aus einem Datum als Von-bis.
 "Nur zeigen fuer" bleibt bei Alter (`age`, Zahl) und Auswahlen.
 
+**Sichtbarkeit je Feld (T42 P4)**: Stufen `all` < `matches` < `friends`. Das
+Schema setzt den Standard (`visibility`, fehlt = `all`; `displayName` immer
+`all`). Der Nutzer kann je Feld strenger stellen (`myProfile.fieldVisibility`
+`{ key: level }`, lokal, geht nicht raus). Alte `privateFields`
+(Sichtbarkeitsstufe 2) zaehlen als `matches`. Der Besitzer setzt es beim Bauen
+der Profilantwort durch (`outgoingFields` in `client/app/matching.js`):
+- Naehe des Peers: Freund 2, Match 1, sonst 0.
+- Felder ueber dieser Stufe gehen nicht raus.
+- Enthaelt eine Antwort Felder ueber `all`, ist sie an den Peer gebunden
+  (`audience` = Peer-ID) und wird nicht im Schwarm weitergegeben.
+- Dasselbe gilt fuer das mitgeschickte Entdecken-Profil (Match + Freund), dort
+  auch Datum -> Alter.
+
 **Profil-Handshake**: Steht nach dem ersten `KEY_HELLO` noch kein Profil des
 Peers im Cache (neuer Kontakt per Einladung oder erste Nachricht), fragt der
 Client es sofort per `PROFILE_REQUEST` an; Chatliste und Kontaktleiste

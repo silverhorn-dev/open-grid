@@ -1193,6 +1193,25 @@ function schemaFieldCard(fields, field, index, saved) {
     required.append(box, ` ${t('admin.schemaRequired')}`);
     extras.append(required);
     const fieldType = field.type || 'string';
+    if (field.key !== 'displayName') {
+        const visibility = document.createElement('select');
+        visibility.className = 'setting-select';
+        visibility.setAttribute('aria-label', t('admin.schemaVisibility'));
+        visibility.title = t('admin.schemaVisibility');
+        for (const [value, label] of [['all', t('admin.schemaVisibleAll')], ['matches', t('admin.schemaVisibleMatches')], ['friends', t('admin.schemaVisibleFriends')]]) {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = `${t('admin.schemaVisibility')}: ${label}`;
+            option.selected = (field.visibility || 'all') === value;
+            visibility.append(option);
+        }
+        visibility.addEventListener('change', () => {
+            if (visibility.value === 'all') delete field.visibility;
+            else field.visibility = visibility.value;
+            markSchemaDirty();
+        });
+        extras.append(visibility);
+    }
     if (SCHEMA_FILTER_TYPES.includes(fieldType)) {
         const filter = document.createElement('label');
         const check = document.createElement('input');

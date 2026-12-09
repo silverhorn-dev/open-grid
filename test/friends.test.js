@@ -434,7 +434,13 @@ test('two profiles: people in the social list get the social one, everyone else 
     assert.equal(toDate.avatarFull.id, 'avatar_main');
     // Bilder nur aus dem Profil, das der Peer sieht.
     assert.equal(me.canPeerAccessImage('buddy', 'img_social'), true);
-    assert.equal(me.canPeerAccessImage('buddy', 'img_main'), false);
+    // Aus dem Grid angefragt (Anfragemodus, matching.js gridViewAllowed) sieht ein Social-Kontakt das
+    // Entdecken-Profil, ausser man versteckt sich vor ihm im Grid.
+    assert.equal(me.canPeerAccessImage('buddy', 'img_main'), true, 'grid view of a social contact');
+    me.state.chatPeerIds = ['buddy', 'date'];
+    me.state.myProfile.gridHideFrom = 'contacts';
+    assert.equal(me.canPeerAccessImage('buddy', 'img_main'), false, 'hidden from contacts in the grid');
+    me.state.myProfile.gridHideFrom = 'off';
     assert.equal(me.canPeerAccessImage('date', 'img_main'), true);
     assert.equal(me.canPeerAccessImage('date', 'avatar_social'), false);
     // Ohne Chat: Profil des aktiven Modus (auch fuer den Router).

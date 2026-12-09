@@ -487,6 +487,9 @@ function validateProfileSchema(schema) {
         if (field.id !== undefined && !(Number.isInteger(field.id) && field.id >= 1 && field.id <= 127)) {
             throw new Error(`Field "${field.key}" has an invalid id.`);
         }
+        if (field.visibility !== undefined && !['all', 'matches', 'friends'].includes(field.visibility)) {
+            throw new Error(`Field "${field.key}" has an invalid visibility.`);
+        }
         const fieldId = field.id ?? index + 1;
         if (fieldIds.has(fieldId)) throw new Error(`Field id ${fieldId} is used twice.`);
         fieldIds.add(fieldId);
@@ -536,12 +539,6 @@ function parseRangeValue(value) {
 function formatRangeValue(min, max) {
     const side = value => (Number.isFinite(value) ? String(value) : '');
     return Number.isFinite(min) || Number.isFinite(max) ? `${side(min)}-${side(max)}` : '';
-}
-
-// Wert, wie er an andere geht (Geburtsdatum -> Alter).
-function outgoingFieldValue(field, value) {
-    if (field?.type === 'date') return ageFromDate(value) ?? undefined;
-    return value;
 }
 
 function formatMeasure(field, value) {

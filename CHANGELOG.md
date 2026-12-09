@@ -2,7 +2,11 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 403 · 2026-12-09
+## Build 404 · 2026-12-09
+- Im Profil lässt sich jetzt je Angabe wählen, wer sie sieht: alle, nur Matches oder nur Freunde. Betreiber können für ein Feld eine strengere Grundeinstellung vorgeben, die sich nicht lockern lässt
+- Behoben: zwei Unit-Tests liefen seit Build 403 nicht mehr durch
+
+## Build 403 · 2026-12-09 · `0eaa066`
 - Profilfelder können jetzt auch Ja/Nein, Von–bis, ein Datum (andere sehen nur das Alter, nie das Datum) und Maße mit Einheit sein (Größe auf Englisch in ft/in, Gewicht in lb)
 - Betreiber können Felder als Pflicht markieren, Grenzen und eine Höchstlänge setzen, Hinweise, Abschnitte und Platzhalter anzeigen und Felder aus dem Grid-Filter nehmen
 

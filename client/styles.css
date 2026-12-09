@@ -1869,3 +1869,4 @@ body.app-locked {
 .profile-range { display: flex; align-items: center; gap: 0.5rem; color: rgb(var(--slate-400)); }
 .admin-schema-more > summary { cursor: pointer; font-size: 0.75rem; color: rgb(var(--slate-400)); }
 .admin-schema-more { display: flex; flex-direction: column; gap: 0.375rem; }
+.profile-field-visibility { margin-left: 0.75rem; font-size: 0.6875rem; color: rgb(var(--slate-400)); background: transparent; border: 0; padding: 0; }

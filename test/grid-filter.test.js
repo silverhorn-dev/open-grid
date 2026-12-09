@@ -12,8 +12,11 @@ function loadGridFilter() {
             { key: 'displayName', type: 'string' },
             { key: 'age', type: 'number', min: 18, max: 99 },
             { key: 'role', type: 'select', options: ['Top', 'Bottom', 'Versatile'] },
-            { key: 'tribes', type: 'multiselect', options: ['Bear', 'Twink', 'Femme'] }
+            { key: 'tribes', type: 'multiselect', options: ['Bear', 'Twink', 'Femme'] },
+            { key: 'height', type: 'measure', unit: 'cm' },
+            { key: 'weight', type: 'measure', unit: 'kg', filterable: false }
         ],
+        PROFILE_NUMERIC_TYPES: ['number', 'measure', 'date'],
         DISTANCE_BUCKET_LABELS: {},
         document: { getElementById: () => null, querySelector: () => null, addEventListener: () => {} },
         Number, Array, Object, Set, Math
@@ -72,4 +75,15 @@ test('profiles are fetched again only when the card reports a newer version', ()
     assert.equal(context.profileNeedsFetch({ id: 'mia', version: 3 }), false, 'same version');
     assert.equal(context.profileNeedsFetch({ id: 'mia', version: 4 }), true, 'updated');
     assert.equal(context.profileNeedsFetch({ id: 'mia', version: null }), false, 'no version on the card: keep the cached one');
+});
+
+// Board T42 P3: Masse (und Alter aus einem Datum) wie Zahlen; `filterable: false` nimmt ein Feld heraus.
+test('measures filter like numbers, filterable false is left out', () => {
+    const context = loadGridFilter();
+    const { state } = context;
+    assert.deepEqual([...context.filterableFields()].map(field => field.key), ['age', 'role', 'tribes', 'height']);
+    state.cachedProfiles = { tall: { fields: { height: 190 } }, short: { fields: { height: 160 } } };
+    state.gridFilter.ranges = { height: { min: 180 } };
+    assert.equal(context.gridFilterVerdict('tall'), 'match');
+    assert.equal(context.gridFilterVerdict('short'), 'no');
 });

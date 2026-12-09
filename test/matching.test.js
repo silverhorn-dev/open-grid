@@ -209,3 +209,38 @@ test('flames stack, fade after the router time, reset clears them and flames con
     context.recordMatchOperation('peer', { type: 'MATCH_RESET', actorId: 'me', createdAt: now - 5 });
     assert.equal(context.visibleFlameCount('peer', now), 0, 'unmatching clears the flames');
 });
+
+// Board T42 P3/P4: Sichtbarkeit je Feld (Schema-Standard + eigene Wahl) und Datum nur als Alter.
+test('per-field visibility: schema default and own choice, never looser; dates leave only as age', () => {
+    const context = loadMatching();
+    context.ageFromDate = value => (value === '1990-01-01' ? 36 : null);
+    context.PROFILE_SCHEMA = [
+        { key: 'displayName' },
+        { key: 'age' },
+        { key: 'bio', visibility: 'matches' },
+        { key: 'phone', visibility: 'friends' },
+        { key: 'birthday', type: 'date' }
+    ];
+    Object.assign(context.state.myProfile.fields, { phone: '0123', birthday: '1990-01-01' });
+    const stranger = plain(context.buildProfilePayloadFor('stranger'));
+    assert.deepEqual(stranger.fields, { displayName: 'Me', age: 30, birthday: 36 }, 'strangers: only "all" fields, the date as age');
+    assert.equal(stranger.audience, 'public');
+
+    context.recordMatchOperation('match', { type: 'MATCH_PING', actorId: 'me', createdAt: 1 });
+    context.recordMatchOperation('match', { type: 'MATCH_PING', actorId: 'match', createdAt: 2 });
+    const matched = plain(context.buildProfilePayloadFor('match'));
+    assert.equal(matched.fields.bio, 'secret bio');
+    assert.equal(matched.fields.phone, undefined, 'friends-only stays hidden from matches');
+    assert.equal(matched.audience, 'match', 'with restricted fields the profile is bound to the viewer');
+
+    context.recordFriendOperation('pal', { type: 'FRIEND_PING', actorId: 'me', createdAt: 1 });
+    context.recordFriendOperation('pal', { type: 'FRIEND_PING', actorId: 'pal', createdAt: 2 });
+    assert.equal(plain(context.buildProfilePayloadFor('pal')).fields.phone, '0123');
+
+    // Eigene Wahl macht strenger, nie lockerer als das Schema.
+    context.setFieldVisibility('age', 'friends');
+    context.setFieldVisibility('phone', 'all');
+    assert.equal(plain(context.buildProfilePayloadFor('stranger')).fields.age, undefined);
+    assert.equal(plain(context.buildProfilePayloadFor('match')).fields.phone, undefined);
+    assert.equal(context.fieldVisibilityOf({ key: 'displayName', visibility: 'friends' }), 'all', 'the name is always visible');
+});

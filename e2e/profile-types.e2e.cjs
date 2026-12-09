@@ -36,7 +36,8 @@ async function main() {
                 { key: 'smoker', label: { de: 'Raucher', en: 'Smoker' }, type: 'boolean', section: { de: 'Gewohnheiten', en: 'Habits' } },
                 { key: 'seeking', label: 'Sucht Alter', type: 'range', min: 18, max: 99, hint: { de: 'Von–bis in Jahren', en: 'From–to in years' } },
                 { key: 'birthday', label: 'Geburtstag', type: 'date', min: 18, required: true },
-                { key: 'height', label: 'Größe', type: 'measure', unit: 'cm', min: 100, max: 250, placeholder: '180' }
+                { key: 'height', label: 'Größe', type: 'measure', unit: 'cm', min: 100, max: 250, placeholder: '180' },
+                { key: 'phone', label: 'Telefon', type: 'string', visibility: 'friends' }
             ]);
             for (const mode of Object.keys(PROFILE_SCHEMAS)) PROFILE_SCHEMAS[mode] = schema;
             PROFILE_SCHEMA = schema;
@@ -88,6 +89,20 @@ async function main() {
         assert.deepEqual(shown.slice(0, 2), ['Nein', '25–40']);
         assert.match(shown[2], /Jahre/);
         assert.match(shown[3], /250 cm/);
+
+        // Sichtbarkeit je Feld (Board T42 P4): Schema "nur Freunde" ist fest, eigene Wahl macht strenger.
+        assert.match(await form.textContent(), /nur Freunde/, 'fixed level shown with a lock');
+        assert.deepEqual(await form.locator('[data-field-visibility="height"] option').evaluateAll(options => options.map(option => option.value)), ['all', 'matches', 'friends']);
+        await form.locator('[data-field-visibility="height"]').selectOption('matches');
+        await page.waitForSelector('#profile-save-bar:not(.hidden)');
+        await page.evaluate(() => { editingProfilePart().fields.phone = '0123'; });
+        await page.click('#profile-save-btn');
+        await waitFor(page, () => document.getElementById('profile-save-bar').classList.contains('hidden'));
+        const toStranger = await page.evaluate(() => buildProfilePayloadFor('stranger-peer').fields);
+        assert.equal(toStranger.height, undefined, 'own choice: matches only');
+        assert.equal(toStranger.phone, undefined, 'schema: friends only');
+        assert.equal(toStranger.smoker, false);
+        assert.equal(await page.evaluate(() => state.myProfile.fieldVisibility.height), 'matches');
 
         assert.deepEqual(pageErrors, [], `no uncaught page errors: ${pageErrors.join(' | ')}`);
         console.log('E2E OK (profile field types)');

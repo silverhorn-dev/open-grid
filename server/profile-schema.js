@@ -62,6 +62,8 @@ export function validateProfileSchema(schema, mode = 'schema') {
         }
         if (field.maxLength !== undefined && !(Number.isInteger(field.maxLength) && field.maxLength >= 1 && field.maxLength <= 5000)) throw new Error(`${mode}.${field.key}: maxLength must be 1-5000`);
         if (field.unit !== undefined && !(typeof field.unit === 'string' && field.unit.length >= 1 && field.unit.length <= 10)) throw new Error(`${mode}.${field.key}: unit must be short text`);
+        if (field.visibility !== undefined && !['all', 'matches', 'friends'].includes(field.visibility)) throw new Error(`${mode}.${field.key}: visibility must be all, matches or friends`);
+        if (field.visibility !== undefined && field.visibility !== 'all' && field.key === 'displayName') throw new Error(`${mode}.displayName: is always visible`);
         if (type === 'measure' && !field.unit) throw new Error(`${mode}.${field.key}: measure needs a unit (e.g. cm, kg)`);
         if (['select', 'multiselect'].includes(type)) {
             if (!Array.isArray(field.options) || field.options.length === 0) throw new Error(`${mode}.${field.key}: needs options`);

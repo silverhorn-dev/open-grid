@@ -385,9 +385,8 @@ function discoveryProfileFor(peerId) {
     if (!socialProfileActive() || profileAreaForPeer(peerId) !== 'social') return undefined;
     if (!isMatched(peerId) || typeof isFriend !== 'function' || !isFriend(peerId)) return undefined;
     const schemas = typeof PROFILE_SCHEMAS === 'object' && PROFILE_SCHEMAS ? PROFILE_SCHEMAS : {};
-    const keys = new Set(['displayName', ...(schemas.discovery || PROFILE_SCHEMA).map(field => field.key)]);
     return {
-        fields: Object.fromEntries(Object.entries(state.myProfile.fields || {}).filter(([key]) => keys.has(key))),
+        fields: outgoingFields(state.myProfile.fields, schemas.discovery || PROFILE_SCHEMA, peerVisibilityRank(peerId)).fields,
         avatar: state.myProfile.avatar,
         avatarFull: avatarFullMeta(state.myProfile),
         gallery: state.myProfile.gallery || []
@@ -436,11 +435,14 @@ function buildProfilePayload(peerId) {
     };
     // Kurzstatus (Rich Presence) sehen nur Freunde.
     if (typeof isFriend === 'function' && isFriend(peerId) && state.myProfile.presenceText) base.presenceText = state.myProfile.presenceText;
+    const schema = profileSchemaForPeer(peerId);
     if (visibility === 1 || matched) {
+        const { fields, elevated } = outgoingFields(part.fields, schema, matched ? peerVisibilityRank(peerId) : 0);
         return {
             ...base,
-            audience: visibility === 1 ? 'public' : peerId,
-            fields: activeSchemaFields(peerId),
+            // Mit Feldern nur fuer Matches/Freunde an diesen Peer gebunden (nicht im Schwarm weitergeben).
+            audience: visibility === 1 && !elevated ? 'public' : peerId,
+            fields,
             avatar: part.avatar,
             avatarFull: avatarFullMeta(part),
             verified: verifiedBadgeFor(part),
@@ -449,9 +451,7 @@ function buildProfilePayload(peerId) {
         };
     }
     if (visibility === 2) {
-        const privateFields = new Set(state.myProfile.privateFields || []);
-        const fields = Object.fromEntries(Object.entries(activeSchemaFields(peerId))
-            .filter(([key]) => !privateFields.has(key)));
+        const { fields } = outgoingFields(part.fields, schema, 0);
         return { ...base, audience: 'public', fields, avatar: part.avatar, avatarFull: avatarFullMeta(part), verified: verifiedBadgeFor(part), gallery: [], restricted: true };
     }
     return { ...base, audience: 'public', fields: {}, avatar: null, gallery: [], restricted: true };
@@ -472,18 +472,63 @@ function profileSchemaForPeer(peerId) {
 }
 
 // Nur Felder des passenden Schemas gehen raus (z. B. in "Chat & Freunde" keine Dating-Details).
+// Alle Felder des Schemas fuer diesen Peer, ohne Sichtbarkeits-Filter (eigene Anzeige, Tests).
 function activeSchemaFields(peerId = null) {
-    const fields = profilePartForPeer(peerId).fields || {};
-    const schema = profileSchemaForPeer(peerId);
-    const byKey = new Map(schema.map(field => [field.key, field]));
+    return outgoingFields(profilePartForPeer(peerId).fields, profileSchemaForPeer(peerId), FIELD_VISIBILITY_LEVELS.length - 1).fields;
+}
+
+// ----- Was nach aussen geht (Board T42 P3/P4) -----
+// Wert je Typ: ein Datum (Geburtstag) geht nur als Alter in Jahren raus (ageFromDate, config.js).
+function outgoingFieldValue(field, value) {
+    if (field?.type === 'date') return (typeof ageFromDate === 'function' ? ageFromDate(value) : null) ?? undefined;
+    return value;
+}
+
+// Sichtbarkeit je Feld: 'all' < 'matches' < 'friends'. Es gilt die strengere von Schema-Standard
+// (`visibility`) und eigener Wahl (`fieldVisibility`); alte `privateFields` (Sichtbarkeitsstufe 2) = 'matches'.
+const FIELD_VISIBILITY_LEVELS = ['all', 'matches', 'friends'];
+const fieldVisibilityRank = level => Math.max(0, FIELD_VISIBILITY_LEVELS.indexOf(level));
+
+function fieldVisibilityOf(field) {
+    if (!field || field.key === 'displayName') return 'all';
+    const own = state.myProfile?.fieldVisibility?.[field.key];
+    const legacy = getMyVisibility() === 2 && (state.myProfile?.privateFields || []).includes(field.key) ? 'matches' : 'all';
+    return FIELD_VISIBILITY_LEVELS[Math.max(fieldVisibilityRank(field.visibility), fieldVisibilityRank(own), fieldVisibilityRank(legacy))];
+}
+
+// Wie nah ein Peer steht: Freund 2, Match 1, sonst 0.
+function peerVisibilityRank(peerId) {
+    if (!peerId) return 0;
+    if (typeof isFriend === 'function' && isFriend(peerId)) return 2;
+    return isMatched(peerId) ? 1 : 0;
+}
+
+// Felder fuer eine Naehe-Stufe: nur Felder des Schemas, Werte je Typ, Sichtbarkeit beachtet.
+// elevated = enthaelt Felder ueber 'all' (dann nicht als oeffentliches Profil weitergeben).
+function outgoingFields(fields = {}, schema = [], rank = 0) {
+    const byKey = new Map((schema || []).map(field => [field.key, field]));
     const result = {};
-    for (const [key, value] of Object.entries(fields)) {
-        if (key !== 'displayName' && !byKey.has(key)) continue;
-        // Nach aussen nur, was der Typ erlaubt (Geburtsdatum -> Alter, Board T42 P3).
-        const outgoing = outgoingFieldValue(byKey.get(key), value);
-        if (outgoing !== undefined) result[key] = outgoing;
+    let elevated = false;
+    for (const [key, value] of Object.entries(fields || {})) {
+        const field = byKey.get(key) || (key === 'displayName' ? { key } : null);
+        if (!field) continue;
+        const level = fieldVisibilityRank(fieldVisibilityOf(field));
+        if (level > rank) continue;
+        const outgoing = outgoingFieldValue(field, value);
+        if (outgoing === undefined) continue;
+        if (level > 0) elevated = true;
+        result[key] = outgoing;
     }
-    return result;
+    return { fields: result, elevated };
+}
+
+function setFieldVisibility(fieldKey, level) {
+    const choices = { ...(state.myProfile.fieldVisibility || {}) };
+    if (level && level !== 'all' && FIELD_VISIBILITY_LEVELS.includes(level)) choices[fieldKey] = level;
+    else delete choices[fieldKey];
+    state.myProfile.fieldVisibility = choices;
+    // Alte Liste "nur fuer Matches" geht in der neuen Wahl auf.
+    if (Array.isArray(state.myProfile.privateFields)) state.myProfile.privateFields = state.myProfile.privateFields.filter(key => key !== fieldKey);
 }
 
 // Darf ein empfangenes Profil (direkt oder ueber den Schwarm) gespeichert werden?
@@ -557,13 +602,6 @@ async function updateMatchingSetting(key, value) {
     await syncChatGate();
     // Neue Version, damit Peers das geaenderte Profil (Sichtbarkeit, Chat-Regeln) uebernehmen.
     await saveUserProfile();
-}
-
-async function togglePrivateField(fieldKey, isPrivate) {
-    const privateFields = new Set(state.myProfile.privateFields || []);
-    if (isPrivate) privateFields.add(fieldKey);
-    else privateFields.delete(fieldKey);
-    state.myProfile.privateFields = [...privateFields];
 }
 
 function renderMatchingSettings() {

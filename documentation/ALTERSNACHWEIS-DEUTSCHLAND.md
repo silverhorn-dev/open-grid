@@ -113,6 +113,9 @@ Stand 2026-12-02 (heise, Google-Blog 02.12.2026, Google-Entwicklerdoku).
 - Entschieden 2026-12-02: bauen, beide Varianten (nur `age_over_18` und
   Zero-Knowledge-Beweis), der Betreiber waehlt; unsere Instanz nutzt die einfache
   Variante (`age_over_18`, ohne ZK-Dienst).
+- Umgesetzt 2026-12-09 (Router): signierte Anfrage, verschluesselte Antwort,
+  CSR im Admin-Panel, Sparkassen-Wurzel eingebaut (`server/age-wallet.js`,
+  `server/iaca`). Offen: Bruecke in der Android-App, Sandbox-Test, ZK-Variante.
 - Bewertung: guter Weg fuer Deutschland bis zur EUDI-Wallet (01/2027) und danach
   zusaetzlich, weil viele schon eine Sparkasse + Android haben; kein iPhone-Weg
   (Apple unterstuetzt OpenID4VP laut Google nicht).

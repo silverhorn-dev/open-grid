@@ -102,6 +102,19 @@
                 <div id="admin-live-settings"></div>
             </section>
             <section class="settings-card mt-4">
+                <h2 data-i18n="admin.walletTitle" class="settings-card-title">Google Wallet: Zertifikatsanfrage</h2>
+                <p data-i18n="admin.walletText" class="setting-desc px-4 pb-2">Für den Altersnachweis über Google Wallet (z. B. Sparkasse) stellt Google ein Zertifikat aus. Die Anfrage (CSR) entsteht hier, der private Schlüssel bleibt verschlüsselt auf dem Router. Das Zertifikat von Google trägst du danach oben bei AGE_EUDI_SIGNING als „certificate“ ein, dazu „rpMetadata“.</p>
+                <div class="setting-block space-y-2">
+                    <input id="admin-wallet-cn" type="text" maxlength="64" class="setting-input w-full" data-i18n-attr="placeholder:admin.walletCn;aria-label:admin.walletCn" placeholder="Name (z. B. deine Domain)" aria-label="Name (z. B. deine Domain)">
+                    <input id="admin-wallet-o" type="text" maxlength="64" class="setting-input w-full" data-i18n-attr="placeholder:admin.walletO;aria-label:admin.walletO" placeholder="Organisation" aria-label="Organisation">
+                    <input id="admin-wallet-c" type="text" maxlength="2" class="setting-input w-24" data-i18n-attr="placeholder:admin.walletC;aria-label:admin.walletC" placeholder="Land (DE)" aria-label="Land (DE)">
+                    <label class="setting-row"><span class="setting-text"><span data-i18n="admin.walletRenew" class="setting-title">Neuen Schlüssel erzeugen</span></span><input type="checkbox" id="admin-wallet-renew" class="switch" role="switch"></label>
+                    <button data-admin-action="wallet-csr" class="btn-primary" data-i18n="admin.walletCreate">Anfrage erzeugen</button>
+                    <p id="admin-wallet-csr-error" class="setting-desc text-red-300 hidden" role="alert"></p>
+                    <textarea id="admin-wallet-csr" rows="8" readonly class="setting-input w-full font-mono text-xs hidden" data-i18n-attr="aria-label:admin.walletCsr" aria-label="Zertifikatsanfrage"></textarea>
+                </div>
+            </section>
+            <section class="settings-card mt-4">
                 <h2 data-i18n="admin.restartTitle" class="settings-card-title">Nur mit Neustart</h2>
                 <dl id="admin-restart-settings" class="admin-status px-4 pb-4"></dl>
             </section>

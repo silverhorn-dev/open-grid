@@ -1,5 +1,8 @@
 import { createHash, createPrivateKey, createPublicKey, randomBytes, sign, verify, X509Certificate } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { cborEncode, DataItem, Verifier } from '@animo-id/mdoc';
+import { pemToDers } from './age-trust.js';
+import { createResponseKey, decryptWalletResponse, jwkThumbprint, signWalletRequest } from './age-wallet.js';
 
 // ================= EU-ALTERSNACHWEIS UEBER DIE WALLET (AGE_PROVIDER=eudi, Board T2) =================
 // Ablauf (gleiches Geraet, W3C Digital Credentials API + OpenID4VP 1.0, unsigniert, unverschluesselt):
@@ -11,18 +14,40 @@ import { cborEncode, DataItem, Verifier } from '@animo-id/mdoc';
 //      `age_over_18`. Gespeichert wird davon nur "18+" und ein HMAC des Geraeteschluessels (fuer Sperren).
 // Grenzen: Wallets duerfen unregistrierte Anfragen ablehnen (Registrierung als Relying Party ist je
 // nach Land Pflicht); Wallets mit wechselnden Geraeteschluesseln machen Sperren pro Wallet wirkungslos.
+// Signiert (Google Wallet, Sparkasse; Board T2 Option D): mit AGE_EUDI_SIGNING (Zertifikat von Google)
+// geht die Anfrage als `openid4vp-v1-signed` (JWS, age-wallet.js) raus und die Antwort kommt verschluesselt
+// (`dc_api.jwt`); im SessionTranscript steht dann der Thumbprint des Antwortschluessels.
 export const EUDI_DOCTYPES = {
     av: { docType: 'eu.europa.ec.av.1', nameSpace: 'eu.europa.ec.av.1' },
     pid: { docType: 'eu.europa.ec.eudi.pid.1', nameSpace: 'eu.europa.ec.eudi.pid.1' },
-    mdl: { docType: 'org.iso.18013.5.1.mDL', nameSpace: 'org.iso.18013.5.1' }
+    mdl: { docType: 'org.iso.18013.5.1.mDL', nameSpace: 'org.iso.18013.5.1' },
+    // Google Wallet: ID-Pass und ISO-Foto-Ausweis.
+    gid: { docType: 'com.google.wallet.idcard.1', nameSpace: 'org.iso.18013.5.1' },
+    photoid: { docType: 'org.iso.23220.photoid.1', nameSpace: 'org.iso.23220.1' }
 };
+// Eingebaute Wurzeln (IACA) aus server/iaca: Sparkasse (Altersnachweis in Google Wallet) fuer echte Pruefungen,
+// die Google-Sandbox nur fuer die Testseite. AGE_EUDI_BUILTIN_ROOTS=off schaltet die echten ab.
+export const BUILTIN_ROOTS = { sparkasse: 'Sparkasse_IACA_Root_DE.pem', 'google-sandbox': 'Google_Sandbox_IACA_Root_US.pem' };
+export function loadBuiltinRoots(names) {
+    return names.flatMap(name => (BUILTIN_ROOTS[name] ? pemToDers(readFileSync(new URL(`./iaca/${BUILTIN_ROOTS[name]}`, import.meta.url), 'utf8')) : []));
+}
+
+// Eintrag: Kurzname (EUDI_DOCTYPES) oder eigener "doctype=namespace" (z. B. ein noch nicht dokumentierter Sparkassen-Doctype).
+export function doctypeEntry(id) {
+    if (EUDI_DOCTYPES[id]) return { id, ...EUDI_DOCTYPES[id] };
+    const [docType, nameSpace] = String(id).split('=');
+    return { id: `custom-${createHash('sha256').update(String(id)).digest('hex').slice(0, 8)}`, docType, nameSpace: nameSpace || docType };
+}
+const CUSTOM_DOCTYPE = /^[A-Za-z0-9._-]{3,100}(=[A-Za-z0-9._-]{3,100})?$/;
 const REQUEST_TTL_MS = 5 * 60 * 1000;
 const MAX_PENDING = 10000;
 const MAX_RESPONSE_BYTES = 64 * 1024;
 const HASHES = { ES256: 'sha256', ES384: 'sha384', ES512: 'sha512', EdDSA: null };
 
 export function parseEudiDoctypes(value) {
-    const wanted = String(value ?? '').split(',').map(entry => entry.trim().toLowerCase()).filter(entry => EUDI_DOCTYPES[entry]);
+    const wanted = String(value ?? '').split(',').map(entry => entry.trim())
+        .map(entry => (EUDI_DOCTYPES[entry.toLowerCase()] ? entry.toLowerCase() : entry))
+        .filter(entry => EUDI_DOCTYPES[entry] || (entry.includes('.') && CUSTOM_DOCTYPE.test(entry)));
     return wanted.length ? [...new Set(wanted)] : ['av', 'pid', 'mdl'];
 }
 
@@ -101,21 +126,24 @@ export function createMdocContext(now = () => new Date()) {
 
 // SessionTranscript fuer OpenID4VP ueber die DC API: 1.0 ([origin, nonce, null], unverschluesselt) und,
 // fuer aeltere Wallets, Draft 24 ([origin, client_id, nonce] mit client_id "web-origin:<origin>").
-export function eudiSessionTranscripts({ origin, nonce }) {
+// Mit verschluesselter Antwort steht der JWK-Thumbprint (RFC 7638) des Antwortschluessels im dritten Feld:
+// laut OpenID4VP 1.0 als Bytes; Googles Beispiel nutzt jwcrypto (Base64url-Text), darum beide Formen.
+export function eudiSessionTranscripts({ origin, nonce, thumbprint = null }) {
     const handover = info => cborEncode(DataItem.fromData([
         null,
         null,
         ['OpenID4VPDCAPIHandover', new Uint8Array(createHash('sha256').update(cborEncode(info)).digest())]
     ]));
+    if (thumbprint) return [handover([origin, nonce, new Uint8Array(thumbprint)]), handover([origin, nonce, Buffer.from(thumbprint).toString('base64url')])];
     return [handover([origin, nonce, null]), handover([origin, `web-origin:${origin}`, nonce])];
 }
 
 export function eudiRequest({ nonce, doctypes }) {
-    const credentials = doctypes.map(id => ({
+    const credentials = doctypes.map(doctypeEntry).map(({ id, docType, nameSpace }) => ({
         id,
         format: 'mso_mdoc',
-        meta: { doctype_value: EUDI_DOCTYPES[id].docType },
-        claims: [{ path: [EUDI_DOCTYPES[id].nameSpace, 'age_over_18'] }]
+        meta: { doctype_value: docType },
+        claims: [{ path: [nameSpace, 'age_over_18'], intent_to_retain: false }]
     }));
     return {
         response_type: 'vp_token',
@@ -127,26 +155,33 @@ export function eudiRequest({ nonce, doctypes }) {
 
 // vp_token aus der Antwort der DC API: { <credential-id>: [<base64url DeviceResponse>] } (1.0) oder
 // direkt ein String (aeltere Fassungen).
-function deviceResponsesFrom(payload) {
+function parseData(payload) {
     let data = payload?.data ?? payload;
     if (typeof data === 'string') {
         try {
             data = JSON.parse(data);
         } catch {
-            return [];
+            return null;
         }
     }
+    return data;
+}
+
+function deviceResponsesFrom(data) {
     const token = data?.vp_token;
     const values = typeof token === 'string' ? [token] : Object.values(token || {}).flat();
     return values.filter(value => typeof value === 'string' && value.length <= MAX_RESPONSE_BYTES * 2)
         .map(value => new Uint8Array(Buffer.from(value, 'base64url')));
 }
 
-export function createEudiAgeProvider({ trust, doctypes = ['av', 'pid', 'mdl'], origins = [], now = () => new Date(), log }) {
+// signing() = AGE_EUDI_SIGNING (age-wallet.js parseWalletSigning) oder null; extraOrigins() = weitere
+// erlaubte Herkuenfte (Android-App: android:apk-key-hash:...); anchors = eingebaute Wurzeln (DER).
+export function createEudiAgeProvider({ trust, doctypes = ['av', 'pid', 'mdl'], origins = [], signing = () => null, extraOrigins = () => [], anchors = [], now = () => new Date(), log }) {
     const pending = new Map();
     const context = createMdocContext(now);
     const verifier = new Verifier();
-    const accepted = new Map(doctypes.map(id => [EUDI_DOCTYPES[id].docType, EUDI_DOCTYPES[id].nameSpace]));
+    const accepted = new Map(doctypes.map(doctypeEntry).map(entry => [entry.docType, entry.nameSpace]));
+    const trustedCertificates = () => [...trust.certificates(), ...anchors];
 
     function prune() {
         const time = now().getTime();
@@ -154,18 +189,19 @@ export function createEudiAgeProvider({ trust, doctypes = ['av', 'pid', 'mdl'], 
         while (pending.size > MAX_PENDING) pending.delete(pending.keys().next().value);
     }
 
-    async function verifyOne(encoded, nonce, origin) {
+    async function verifyOne(encoded, nonce, origin, thumbprint) {
         let lastError = null;
-        const transcripts = eudiSessionTranscripts({ origin, nonce });
+        const transcripts = eudiSessionTranscripts({ origin, nonce, thumbprint });
+        const names = thumbprint ? ['openid4vp-1.0-encrypted', 'openid4vp-1.0-encrypted-text'] : ['openid4vp-1.0', 'openid4vp-draft-24'];
         for (const [index, transcript] of transcripts.entries()) {
             try {
                 const mdoc = await verifier.verifyDeviceResponse({
                     encodedDeviceResponse: encoded,
                     encodedSessionTranscript: transcript,
-                    trustedCertificates: trust.certificates(),
+                    trustedCertificates: trustedCertificates(),
                     now: now()
                 }, context);
-                return { mdoc, transcript: index === 0 ? 'openid4vp-1.0' : 'openid4vp-draft-24' };
+                return { mdoc, transcript: names[index] };
             } catch (error) {
                 lastError = error;
             }
@@ -186,25 +222,48 @@ export function createEudiAgeProvider({ trust, doctypes = ['av', 'pid', 'mdl'], 
 
     return {
         id: 'eudi',
-        start({ peerId }) {
+        start({ peerId, origin }) {
             prune();
             const nonce = randomBytes(32).toString('base64url');
+            const request = eudiRequest({ nonce, doctypes });
+            const signer = signing();
+            if (signer?.chain?.length) {
+                // Signiert (Google Wallet): erwartete Herkuenfte stehen in der Anfrage.
+                const expected = [...new Set([...(origins.length ? origins : [origin].filter(Boolean)), ...extraOrigins()])];
+                const responseKey = signer.encrypt ? createResponseKey() : null;
+                pending.set(peerId, { nonce, responseKey, expiresAt: now().getTime() + REQUEST_TTL_MS });
+                const jws = signWalletRequest({ request, signing: signer, origins: expected, responseKey });
+                return { kind: 'eudi', protocol: 'openid4vp-v1-signed', request: { request: jws } };
+            }
             pending.set(peerId, { nonce, expiresAt: now().getTime() + REQUEST_TTL_MS });
-            return { kind: 'eudi', protocol: 'openid4vp-v1-unsigned', request: eudiRequest({ nonce, doctypes }) };
+            return { kind: 'eudi', protocol: 'openid4vp-v1-unsigned', request };
         },
         async finish({ peerId, payload, origin }) {
             prune();
             const entry = pending.get(peerId);
             pending.delete(peerId);
             if (!entry) return { over18: false, reason: 'No open request' };
-            if (!trust.certificates().length) return { over18: false, reason: 'No trusted issuers configured' };
-            const expectedOrigins = origins.length ? origins : [origin].filter(Boolean);
+            if (!trustedCertificates().length) return { over18: false, reason: 'No trusted issuers configured' };
+            const expectedOrigins = [...new Set([...(origins.length ? origins : [origin].filter(Boolean)), ...extraOrigins()])];
             const errors = [];
-            const responses = deviceResponsesFrom(payload);
+            let data = parseData(payload);
+            let thumbprint = null;
+            if (entry.responseKey) {
+                // Verschluesselt angefragt: nur die verschluesselte Antwort zaehlt.
+                if (typeof data?.response !== 'string') return { over18: false, reason: 'Expected an encrypted answer' };
+                try {
+                    data = decryptWalletResponse(data.response, entry.responseKey.privateKey);
+                    thumbprint = jwkThumbprint(entry.responseKey.jwk);
+                } catch (error) {
+                    log?.info?.(`EUDI age check: answer cannot be decrypted (${error.message})`);
+                    return { over18: false, reason: 'Answer cannot be decrypted' };
+                }
+            }
+            const responses = deviceResponsesFrom(data);
             for (const encoded of responses) {
                 for (const candidate of expectedOrigins) {
                     try {
-                        const { mdoc, transcript } = await verifyOne(encoded, entry.nonce, candidate);
+                        const { mdoc, transcript } = await verifyOne(encoded, entry.nonce, candidate, thumbprint);
                         const documents = mdoc.documents.map(document => ({
                             docType: document.docType,
                             issuer: issuerOf(document),
@@ -234,7 +293,9 @@ export function createEudiAgeProvider({ trust, doctypes = ['av', 'pid', 'mdl'], 
 // ----- Testseite (Debug-Modus): echte Pruefung, aber ohne Speichern und ohne Freischalten -----
 // Vertraut der Test-Liste der EU (Demo- und Test-Aussteller) und der echten Liste; beide werden erst
 // beim ersten Test geladen (danach hoechstens taeglich). AGE_EUDI_TEST=false schaltet es ab.
-export function registerEudiTestRoutes(app, { allowRequest, requirePeerAuth, isString, createTrust, appOrigins = [], log }) {
+// Mit Signatur (AGE_EUDI_SIGNING, z. B. die Sandbox-Schluessel von Google) auch fuer Google Wallet; dann
+// zaehlen zusaetzlich die Sandbox-Wurzel ("Utopia") und die Sparkassen-Wurzel.
+export function registerEudiTestRoutes(app, { allowRequest, requirePeerAuth, isString, createTrust, appOrigins = [], signing = () => null, extraOrigins = () => [], log }) {
     let provider = null;
     let trusts = null;
     let loadedAt = 0;
@@ -244,6 +305,10 @@ export function registerEudiTestRoutes(app, { allowRequest, requirePeerAuth, isS
             provider = createEudiAgeProvider({
                 trust: { certificates: () => trusts.flatMap(trust => trust.certificates()) },
                 origins: appOrigins,
+                signing,
+                extraOrigins,
+                anchors: loadBuiltinRoots(['sparkasse', 'google-sandbox']),
+                doctypes: ['av', 'pid', 'mdl', 'gid', 'photoid'],
                 log
             });
         }
@@ -266,7 +331,7 @@ export function registerEudiTestRoutes(app, { allowRequest, requirePeerAuth, isS
         const peerId = authed(request, reply);
         if (!peerId) return reply;
         const current = await ready();
-        return { ...current.start({ peerId: `test:${peerId}` }), issuers: trusts.flatMap(trust => trust.status().imported).length };
+        return { ...current.start({ peerId: `test:${peerId}`, origin: `${request.protocol}://${request.host}` }), issuers: trusts.flatMap(trust => trust.status().imported).length };
     });
     app.post('/api/safety/age-test/finish', async (request, reply) => {
         const peerId = authed(request, reply);

@@ -18,7 +18,8 @@ import { createMetrics } from './metrics.js';
 import { createLiveConfig } from './live-config.js';
 import { createApkSource, effectiveAppSigners, parseAppSigners, registerAndroidAppRoutes } from './android-app.js';
 import { parseUserReportHide, registerReportRoutes } from './reports.js';
-import { createEudiAgeProvider, parseEudiDoctypes, registerEudiTestRoutes } from './age-eudi.js';
+import { BUILTIN_ROOTS, createEudiAgeProvider, loadBuiltinRoots, parseEudiDoctypes, registerEudiTestRoutes } from './age-eudi.js';
+import { androidOrigins, createCsr, createSigningKey, describeWalletSigning, parseWalletSigning } from './age-wallet.js';
 import { createOidcAgeProvider, describeOidcConfig, parseOidcConfig } from './age-oidc.js';
 import { createAgeTrustStore, EU_AGE_TEST_TRUSTED_LIST_SIGNERS, EU_AGE_TEST_TRUSTED_LIST_URL, EU_AGE_TRUSTED_LIST_SIGNERS, EU_AGE_TRUSTED_LIST_URL, parseAgeTrustConfig } from './age-trust.js';
 import {
@@ -891,11 +892,21 @@ export async function buildApp(options = {}) {
     } catch {
         app.log.warn('APP_URL is not a valid URL; the EUDI age check binds to the request host.');
     }
+    // Signierte Anfragen fuer Google Wallet (age-wallet.js): Schluessel + Zertifikat im Admin-Panel
+    // (AGE_EUDI_SIGNING); eingebaute Wurzeln (server/iaca, Standard: Sparkasse), AGE_EUDI_BUILTIN_ROOTS=off = keine.
+    // Startwert nur fuer Tests (options.ageEudiSigning); sonst kommt alles aus dem Panel.
+    let walletSigning = options.ageEudiSigning ? parseWalletSigning(options.ageEudiSigning) : null;
+    const builtinRootsSetting = String(options.ageEudiBuiltinRoots ?? process.env.AGE_EUDI_BUILTIN_ROOTS ?? 'sparkasse').trim().toLowerCase();
+    const builtinRoots = builtinRootsSetting === 'off' ? [] : builtinRootsSetting.split(',').map(name => name.trim()).filter(name => BUILTIN_ROOTS[name] && name !== 'google-sandbox');
+    const walletOrigins = () => androidOrigins(effectiveAppSigners(androidAppSigners));
     ageProviders.eudi = {
         ...createEudiAgeProvider({
             trust: ageTrust,
             doctypes: parseEudiDoctypes(options.ageEudiDoctypes ?? process.env.AGE_EUDI_DOCTYPES),
             origins: eudiOrigins,
+            signing: () => walletSigning,
+            extraOrigins: walletOrigins,
+            anchors: loadBuiltinRoots(builtinRoots),
             now: () => new Date(now()),
             log: app.log
         }),
@@ -1160,6 +1171,34 @@ export async function buildApp(options = {}) {
                 env: safetyConfig.abuseLogDays,
                 apply: value => safety.updateConfig({ abuseLogDays: Number(value) })
             },
+            // Google Wallet: privater Schluessel (verschluesselt gespeichert, nie angezeigt), Zertifikat von Google,
+            // gw_rp_metadata_bytes. Ohne privateKey in der Eingabe bleibt der bisherige.
+            AGE_EUDI_SIGNING: {
+                env: options.ageEudiSigning ?? null,
+                prepare: value => {
+                    const input = jsonSetting(value, 'AGE_EUDI_SIGNING');
+                    if (input === null) return null;
+                    if (typeof input !== 'object' || Array.isArray(input)) throw new Error('AGE_EUDI_SIGNING must be a JSON object');
+                    const { privateKeySet, ...rest } = input;
+                    const merged = { privateKey: walletSigning?.privateKey, ...rest };
+                    // Angezeigte Beschreibung (Objekt) zurueckgeschickt = Zertifikat unveraendert.
+                    if (merged.certificate && typeof merged.certificate !== 'string') merged.certificate = walletSigning?.certificate ?? null;
+                    const parsed = parseWalletSigning(merged);
+                    return { privateKey: parsed.privateKey, certificate: parsed.certificate, rpMetadata: parsed.rpMetadata, encrypt: parsed.encrypt };
+                },
+                apply: value => { walletSigning = value ? parseWalletSigning(value) : null; },
+                encode: value => {
+                    if (!value?.privateKey) return value;
+                    const { privateKey, ...rest } = value;
+                    return { ...rest, privateKeyEncrypted: secretCrypto().encrypt(privateKey) };
+                },
+                decode: value => {
+                    if (!value?.privateKeyEncrypted) return value;
+                    const { privateKeyEncrypted, ...rest } = value;
+                    return { ...rest, privateKey: secretCrypto().decrypt(privateKeyEncrypted) };
+                },
+                view: describeWalletSigning
+            },
             AGE_OIDC: {
                 env: oidcEnvConfig,
                 // Ohne clientSecret in der Eingabe bleibt das bisherige (das Panel sieht es nie); "" loescht es.
@@ -1190,7 +1229,7 @@ export async function buildApp(options = {}) {
     // Nur mit Neustart aenderbar: im Panel zur Ansicht, Geheimnisse nur als "gesetzt".
     const RESTART_ONLY = ['APP_MODES', 'DEFAULT_APP_MODE', 'LAN_MODE', 'APP_URL', 'INFO_HOST', 'TURN_SERVER', 'TURN_PORT', 'STUN_SERVER',
         'DATABASE_PATH', 'CREDENTIAL_RETENTION_DAYS', 'MEDIA_KEY_EPOCH_MINUTES', 'TRUST_PROXY', 'RATE_LIMIT_SCALE', 'VAPID_SUBJECT',
-        'AGE_TRUST_CERTS', 'AGE_TRUSTED_LIST_URL', 'AGE_EUDI_DOCTYPES', 'AGE_EUDI_TEST', 'EMAIL_TRANSPORT', 'SMTP_FROM', 'NUDITY_MODEL_DIR', 'VERIFY_MODEL_DIR', 'STT_MODEL', 'STT_MODEL_DIR', 'STICKER_MODEL_DIR'];
+        'AGE_TRUST_CERTS', 'AGE_TRUSTED_LIST_URL', 'AGE_EUDI_DOCTYPES', 'AGE_EUDI_TEST', 'AGE_EUDI_BUILTIN_ROOTS', 'EMAIL_TRANSPORT', 'SMTP_FROM', 'NUDITY_MODEL_DIR', 'VERIFY_MODEL_DIR', 'STT_MODEL', 'STT_MODEL_DIR', 'STICKER_MODEL_DIR'];
     const RESTART_ONLY_SECRETS = ['TURN_SECRET', 'SAFETY_KEY', 'SMTP_URL', 'VAPID_PRIVATE_KEY', 'ADMIN_SETUP_TOKEN'];
     const restartOnly = () => [
         ...RESTART_ONLY.map(key => ({ key, value: process.env[key] ?? null })),
@@ -1225,6 +1264,16 @@ export async function buildApp(options = {}) {
 
     // Admin-Panel (server/admin.js): Passkey-Login, Status, Auslastung, Sperren, Live-Konfiguration, Meldungen.
     registerAdminRoutes(app, {
+        // Zertifikatsanfrage fuer das Google-Onboarding: Schluessel entsteht auf dem Router (oder der bisherige).
+        walletCsr: ({ subject, renew = false }) => {
+            const privateKey = !renew && walletSigning?.privateKey ? walletSigning.privateKey : createSigningKey();
+            const csr = createCsr({ privateKey, subject });
+            if (privateKey !== walletSigning?.privateKey) {
+                // Neuer Schluessel: ein altes Zertifikat passt nicht mehr dazu.
+                liveConfig.set('AGE_EUDI_SIGNING', { privateKey, certificate: null, rpMetadata: walletSigning?.rpMetadata ?? null, encrypt: walletSigning?.encrypt ?? true });
+            }
+            return { csr };
+        },
         liveConfig, restartOnly, safety, disconnectPeer: peerId => signaling.disconnectPeer(peerId),
         isPeerOnline: peerId => signaling.isPeerOnline(peerId),
         store, metrics, allowRequest, log: app.log, now,
@@ -1258,6 +1307,7 @@ export async function buildApp(options = {}) {
         }
         registerEudiTestRoutes(app, {
             allowRequest, requirePeerAuth, isString, appOrigins: testOrigins, log: app.log,
+            signing: () => walletSigning, extraOrigins: walletOrigins,
             createTrust: options.ageTestTrust ?? (() => [
                 [EU_AGE_TEST_TRUSTED_LIST_URL, EU_AGE_TEST_TRUSTED_LIST_SIGNERS],
                 [EU_AGE_TRUSTED_LIST_URL, EU_AGE_TRUSTED_LIST_SIGNERS]

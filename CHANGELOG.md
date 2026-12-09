@@ -2,7 +2,11 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 407 · 2026-12-09
+## Build 408 · 2026-12-09
+- Altersnachweis über Google Wallet vorbereitet (z. B. Sparkasse): signierte Anfragen und verschlüsselte Antworten, die Zertifikatsanfrage für Google entsteht im Admin-Panel, der Schlüssel bleibt verschlüsselt auf dem Router
+- Die Wallet-Testseite fragt jetzt auch Google-Ausweise ab
+
+## Build 407 · 2026-12-09 · `e9930bf`
 - Dating-Profil deutlich ausgebaut, in Abschnitten: Pronomen, Geschlecht, gesuchtes Alter, Treffen, Ziele, Kinder, Kommunikationsstil, NSFW-Bilder, Safer Sex & Gesundheit (HIV-Status, letzter Test, Impfungen; standardmäßig nur für Matches sichtbar), Lifestyle (Rauchen, Alkohol, Sprachen, Haustiere), Hobbys & Interessen, Musik, Filme/Serien/Anime, Sport
 - Größe und Gewicht werden auf Englisch in ft/in und lb angezeigt; bestehende Angaben bleiben erhalten
 

@@ -46,7 +46,10 @@ async function main() {
         const sent = await page.evaluate(() => window.__walletRequests[0][0]);
         assert.equal(sent.protocol, 'openid4vp-v1-unsigned');
         assert.equal(sent.data.response_mode, 'dc_api');
-        assert.deepEqual(sent.data.dcql_query.credentials.map(credential => credential.claims[0].path[1]), ['age_over_18', 'age_over_18', 'age_over_18']);
+        // EU (Altersnachweis, PID, mDL) und Google Wallet (ID-Pass, Foto-Ausweis): nur age_over_18.
+        assert.deepEqual(sent.data.dcql_query.credentials.map(credential => credential.meta.doctype_value),
+            ['eu.europa.ec.av.1', 'eu.europa.ec.eudi.pid.1', 'org.iso.18013.5.1.mDL', 'com.google.wallet.idcard.1', 'org.iso.23220.photoid.1']);
+        assert.ok(sent.data.dcql_query.credentials.every(credential => credential.claims.length === 1 && credential.claims[0].path[1] === 'age_over_18'));
 
         assert.deepEqual(pageErrors, [], `no uncaught page errors: ${pageErrors.join(' | ')}`);
         console.log('E2E OK (age test page)');

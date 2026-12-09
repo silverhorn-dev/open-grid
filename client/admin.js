@@ -436,6 +436,7 @@ const LIVE_SETTINGS = {
     AGE_PROVIDER: { type: 'select', label: () => t('admin.settingAgeProvider') },
     AGE_CHECK: { type: 'select', label: () => t('admin.settingAgeCheck') },
     AGE_OIDC: { type: 'json', label: () => t('admin.settingAgeOidc') },
+    AGE_EUDI_SIGNING: { type: 'json', label: () => t('admin.settingAgeEudiSigning') },
     EMAIL_CHECK: { type: 'select', label: () => t('admin.settingEmailCheck') },
     ABUSE_LOG_DAYS: { type: 'number', min: 0, max: 14, step: 1, label: () => t('admin.settingAbuseLog') },
     NUDITY_MODEL: { type: 'select', label: () => t('admin.settingNudityModel') },
@@ -1006,6 +1007,30 @@ async function removeStickerPack(id) {
     if (!window.confirm(t('admin.stickersConfirmRemove'))) return;
     await adminApi(`stickers/${encodeURIComponent(id)}`, { method: 'DELETE' });
     await refreshStickers();
+}
+
+// ----- Google Wallet: Zertifikatsanfrage (CSR) fuer das Onboarding -----
+// Der Schluessel entsteht auf dem Router und bleibt dort; hier nur die Anfrage zum Kopieren.
+async function createWalletCsr() {
+    const output = document.getElementById('admin-wallet-csr');
+    const error = document.getElementById('admin-wallet-csr-error');
+    error.classList.add('hidden');
+    const renew = document.getElementById('admin-wallet-renew').checked;
+    if (renew && !window.confirm(t('admin.walletRenewConfirm'))) return;
+    const subject = {
+        CN: document.getElementById('admin-wallet-cn').value.trim(),
+        O: document.getElementById('admin-wallet-o').value.trim() || undefined,
+        C: document.getElementById('admin-wallet-c').value.trim().toUpperCase() || undefined
+    };
+    try {
+        const { csr } = await adminApi('age-signing/csr', { method: 'POST', body: { subject, renew } });
+        output.value = csr;
+        output.classList.remove('hidden');
+        await refreshSettings();
+    } catch (problem) {
+        error.textContent = t('admin.settingRejected', { reason: problem.message });
+        error.classList.remove('hidden');
+    }
 }
 
 // ----- Profil-Schema (Board T42 P2) -----
@@ -1650,6 +1675,7 @@ document.addEventListener('click', event => {
     else if (action === 'resolve-report') resolveReport(target.dataset.reportId, target.dataset.reportAction);
     else if (action === 'lift-ban') liftBan(target.dataset.banKind, target.dataset.banValue);
     else if (action === 'gif') updateGif(target.dataset.gifId, target.dataset.gifAction);
+    else if (action === 'wallet-csr') createWalletCsr();
     else if (action === 'schema-add-field') addSchemaField();
     else if (action === 'schema-save') saveSchema('PUT');
     else if (action === 'schema-reset') saveSchema('DELETE');

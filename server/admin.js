@@ -31,7 +31,7 @@ export function registerAdminRoutes(app, {
     store, metrics, status, appUrl = '', log, now = Date.now,
     allowRequest, setupToken: fixedSetupToken = null,
     liveConfig = null, restartOnly = () => [], safety = null, disconnectPeer = () => {},
-    isPeerOnline = () => false
+    isPeerOnline = () => false, walletCsr = null
 }) {
     const challenges = new Map();
     const sessionHash = id => createHash('sha256').update(id).digest('hex');
@@ -236,6 +236,17 @@ export function registerAdminRoutes(app, {
             return reply.code(400).send({ error: 'Invalid value', reason: error.message });
         }
         return { ok: true, setting: liveConfig.list()[request.params.key] };
+    });
+
+    // Zertifikatsanfrage (CSR) fuer das Google-Wallet-Onboarding (server/age-wallet.js).
+    app.post('/api/admin/age-signing/csr', async (request, reply) => {
+        if (!requireAdmin(request, reply, { change: true })) return reply;
+        if (!walletCsr) return reply.code(404).send({ error: 'Not available' });
+        try {
+            return walletCsr({ subject: request.body?.subject || {}, renew: request.body?.renew === true });
+        } catch (error) {
+            return reply.code(400).send({ error: 'Invalid request', reason: error.message });
+        }
     });
 
     app.delete('/api/admin/config/:key', async (request, reply) => {

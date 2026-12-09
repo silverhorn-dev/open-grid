@@ -86,6 +86,17 @@ async function main() {
         assert.equal((await (await page.request.get(`${BASE_URL}/api/config`)).json()).nudity.threshold, 0.7);
         assert.match(await page.textContent('#admin-restart-settings'), /SAFETY_KEY/);
 
+        // Google Wallet: Zertifikatsanfrage, der Schluessel bleibt auf dem Router (nie im Panel sichtbar).
+        await page.fill('#admin-wallet-cn', 'localhost');
+        await page.fill('#admin-wallet-c', 'de');
+        await page.click('[data-admin-action="wallet-csr"]');
+        await page.waitForSelector('#admin-wallet-csr:not(.hidden)');
+        assert.match(await page.inputValue('#admin-wallet-csr'), /BEGIN CERTIFICATE REQUEST/);
+        const signingRow = page.locator('.admin-setting', { has: page.locator('code', { hasText: /^AGE_EUDI_SIGNING$/ }) });
+        await signingRow.waitFor();
+        assert.match(await signingRow.locator('textarea').inputValue(), /"privateKeySet": true/);
+        assert.doesNotMatch(await page.content(), /BEGIN PRIVATE KEY/, 'the private key never reaches the panel');
+
         // Profil-Schema (Board T42 P2): Feld mit Auswahl anlegen, speichern (IDs vom Router), live in /api/config, zuruecksetzen.
         await page.click('[data-admin-tab="profile"]');
         await page.waitForSelector('#admin-schema-editor .admin-schema-field');

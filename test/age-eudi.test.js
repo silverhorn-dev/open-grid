@@ -68,7 +68,7 @@ async function testIssuer() {
     return { privateJwk: await webcrypto.subtle.exportKey('jwk', keys.privateKey), der: new Uint8Array(certificate.rawData) };
 }
 
-async function walletPresentation({ issuer, origin, nonce, docType = 'eu.europa.ec.av.1', over18 = true, transcriptIndex = 0 }) {
+async function walletPresentation({ issuer, origin, nonce, docType = 'eu.europa.ec.av.1', over18 = true, transcriptIndex = 0, thumbprint = null }) {
     const context = createMdocContext();
     const device = generateKeyPairSync('ec', { namedCurve: 'P-256' });
     const nameSpace = docType === 'org.iso.18013.5.1.mDL' ? 'org.iso.18013.5.1' : docType;
@@ -88,13 +88,13 @@ async function walletPresentation({ issuer, origin, nonce, docType = 'eu.europa.
     };
     const response = await DeviceResponse.from(new MDoc([issued]))
         .usingPresentationDefinition(presentationDefinition)
-        .usingSessionTranscriptBytes(eudiSessionTranscripts({ origin, nonce })[transcriptIndex])
+        .usingSessionTranscriptBytes(eudiSessionTranscripts({ origin, nonce, thumbprint })[transcriptIndex])
         .authenticateWithSignature(device.privateKey.export({ format: 'jwk' }), 'ES256')
         .sign(context);
     return { protocol: 'openid4vp-v1-unsigned', data: { vp_token: { av: [Buffer.from(response.encode()).toString('base64url')] } } };
 }
 
-async function eudiApp({ trusted = [], doctypes } = {}) {
+async function eudiApp({ trusted = [], doctypes, signing, builtinRoots = 'off', androidSigners } = {}) {
     const certs = mkdtempSync(join(tmpdir(), 'og-age-certs-'));
     trusted.forEach((der, index) => writeFileSync(join(certs, `issuer-${index}.pem`), derToPem(der)));
     const store = createStore(':memory:');
@@ -102,7 +102,10 @@ async function eudiApp({ trusted = [], doctypes } = {}) {
         store, buildVersion: 'x', buildTimestamp: 'y', appUrl: 'https://og.example.org',
         safety: { ageCheck: 'provider', ageProvider: 'eudi' },
         ageTrust: { certs, listUrl: 'off' },
-        ...(doctypes ? { ageEudiDoctypes: doctypes } : {})
+        ...(doctypes ? { ageEudiDoctypes: doctypes } : {}),
+        ...(signing ? { ageEudiSigning: signing } : {}),
+        ...(androidSigners ? { androidAppSigners: androidSigners } : {}),
+        ageEudiBuiltinRoots: builtinRoots
     });
     cleanup.push(async () => { await app.close(); store.close(); rmSync(certs, { recursive: true, force: true }); });
     return app;
@@ -132,8 +135,12 @@ test('EUDI request asks only for age_over_18 of the configured credentials', () 
     const request = eudiRequest({ nonce: 'n', doctypes: parseEudiDoctypes('av, mdl, unknown') });
     assert.equal(request.response_mode, 'dc_api');
     assert.deepEqual(request.dcql_query.credentials.map(credential => credential.meta.doctype_value), ['eu.europa.ec.av.1', 'org.iso.18013.5.1.mDL']);
-    assert.deepEqual(request.dcql_query.credentials.map(credential => credential.claims), [[{ path: ['eu.europa.ec.av.1', 'age_over_18'] }], [{ path: ['org.iso.18013.5.1', 'age_over_18'] }]]);
+    assert.deepEqual(request.dcql_query.credentials.map(credential => credential.claims), [[{ path: ['eu.europa.ec.av.1', 'age_over_18'], intent_to_retain: false }], [{ path: ['org.iso.18013.5.1', 'age_over_18'], intent_to_retain: false }]]);
     assert.deepEqual(parseEudiDoctypes(''), ['av', 'pid', 'mdl']);
+    // Google-Doctypes und eigene (z. B. Sparkasse, Doctype noch offen) als "doctype=namespace".
+    const google = eudiRequest({ nonce: 'n', doctypes: parseEudiDoctypes('GID, photoid, de.example.age.1=de.example.age') });
+    assert.deepEqual(google.dcql_query.credentials.map(credential => credential.claims[0].path[0]), ['org.iso.18013.5.1', 'org.iso.23220.1', 'de.example.age']);
+    assert.equal(google.dcql_query.credentials[2].meta.doctype_value, 'de.example.age.1');
 });
 
 test('EUDI age check: a trusted wallet presentation unlocks the grid', async () => {
@@ -276,4 +283,89 @@ test('wallet test page can be switched off', async () => {
     const app = await buildApp({ store, buildVersion: 'x', buildTimestamp: 'y', ageEudiTest: 'false' });
     cleanup.push(async () => { await app.close(); store.close(); });
     assert.equal((await app.inject({ method: 'POST', url: '/api/safety/age-test/start', payload: { peerId: 'x' } })).statusCode, 404);
+});
+
+
+// ----- Google Wallet: signierte Anfrage, verschluesselte Antwort (Board T2 Option D) -----
+async function relyingParty() {
+    const keys = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const certificate = await x509.X509CertificateGenerator.createSelfSigned({
+        serialNumber: '02', name: 'CN=TEST USE ONLY Sandbox RP', keys,
+        notBefore: new Date(Date.now() - 86400000), notAfter: new Date(Date.now() + 86400000 * 30),
+        signingAlgorithm: { name: 'ECDSA', hash: 'SHA-256' }
+    });
+    const pkcs8 = Buffer.from(await webcrypto.subtle.exportKey('pkcs8', keys.privateKey)).toString('base64').match(/.{1,64}/g).join('\n');
+    return { privateKey: `-----BEGIN PRIVATE KEY-----\n${pkcs8}\n-----END PRIVATE KEY-----\n`, certificate: certificate.toString('pem'), der: Buffer.from(certificate.rawData), rpMetadata: 'dGVzdA' };
+}
+
+test('google wallet: signed request (x5c, x509_hash, expected origins incl. android), encrypted answer verified', async () => {
+    const { createHash } = await import('node:crypto');
+    const { encryptWalletResponseForTest, jwkThumbprint } = await import('../server/age-wallet.js');
+    const issuer = await testIssuer();
+    const rp = await relyingParty();
+    const app = await eudiApp({ trusted: [issuer.der], androidSigners: 'AB'.repeat(32).match(/../g).join(':'), signing: { privateKey: rp.privateKey, certificate: rp.certificate, rpMetadata: rp.rpMetadata } });
+    const headers = await register(app, 'peer-wallet');
+    const start = await startCheck(app, 'peer-wallet', headers);
+    assert.equal(start.protocol, 'openid4vp-v1-signed');
+    const [headerPart, payloadPart, signature] = start.request.request.split('.');
+    const header = JSON.parse(Buffer.from(headerPart, 'base64url'));
+    const payload = JSON.parse(Buffer.from(payloadPart, 'base64url'));
+    assert.equal(header.typ, 'oauth-authz-req+jwt');
+    assert.equal(header.x5c[0], rp.der.toString('base64'));
+    assert.ok(new x509.X509Certificate(rp.der).publicKey, 'x5c is the operator certificate');
+    const verified = await webcrypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' },
+        await new x509.X509Certificate(rp.der).publicKey.export(), Buffer.from(signature, 'base64url'), Buffer.from(`${headerPart}.${payloadPart}`));
+    assert.ok(verified, 'JWS signature verifies with the certificate');
+    assert.equal(payload.client_id, `x509_hash:${createHash('sha256').update(rp.der).digest('base64url')}`);
+    assert.equal(payload.response_mode, 'dc_api.jwt');
+    assert.ok(payload.expected_origins.includes('https://og.example.org'));
+    assert.ok(payload.expected_origins.some(origin => origin.startsWith('android:apk-key-hash:')), 'app signer as android origin');
+    assert.equal(payload.client_metadata.gw_rp_metadata_bytes, 'dGVzdA');
+    const responseJwk = payload.client_metadata.jwks.keys[0];
+    assert.equal(responseJwk.alg, 'ECDH-ES');
+
+    // Die Wallet: Transkript mit Thumbprint, Antwort verschluesselt an den Schluessel der Anfrage.
+    const presentation = await walletPresentation({ issuer, origin: 'https://og.example.org', nonce: payload.nonce, thumbprint: jwkThumbprint(responseJwk) });
+    // Unverschluesselt geht nicht, wenn verschluesselt angefragt wurde.
+    const plain = await finishCheck(app, 'peer-wallet', headers, presentation);
+    assert.equal(plain.statusCode, 403, 'an unencrypted answer to an encrypted request is refused');
+    const again = await startCheck(app, 'peer-wallet', headers);
+    const againPayload = JSON.parse(Buffer.from(again.request.request.split('.')[1], 'base64url'));
+    const jwk = againPayload.client_metadata.jwks.keys[0];
+    const answer = await walletPresentation({ issuer, origin: 'https://og.example.org', nonce: againPayload.nonce, thumbprint: jwkThumbprint(jwk) });
+    const response = encryptWalletResponseForTest(answer.data, jwk, { enc: 'A128GCM' });
+    const finished = await finishCheck(app, 'peer-wallet', headers, { protocol: 'openid4vp-v1-signed', data: { response } });
+    assert.equal(finished.statusCode, 200, finished.body);
+});
+
+test('google wallet helpers: RFC 7518 Concat KDF vector, CSR, key/certificate check, android origins', async () => {
+    const { concatKdf, createCsr, createSigningKey, parseWalletSigning, androidOrigins } = await import('../server/age-wallet.js');
+    const { createPrivateKey, createPublicKey, diffieHellman } = await import('node:crypto');
+    // RFC 7518 Anhang C (ECDH-ES, A128GCM, apu "Alice", apv "Bob").
+    const alice = createPrivateKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: 'gI0GAILBdu7T53akrFmMyGcsF3n5dO7MmwNBHKW5SV0', y: 'SLW_xSffzlPWrHEVI30DHM_4egVwt3NQqeUD7nMFpps', d: '0_NxaRPUMQoAJt50Gz8YiTr8gRTwyEaCumd-MToTmIo' } });
+    const bob = createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: 'weNJy2HscCSM6AEDTDg04biOvhFhyyWvOHQfeF_PxMQ', y: 'e8lnCO-AlStT-NJVX-crhB7QRYhiix03illJOVAOyck' } });
+    const derived = concatKdf(diffieHellman({ privateKey: alice, publicKey: bob }), 'A128GCM', Buffer.from('Alice'), Buffer.from('Bob'));
+    assert.equal(derived.toString('base64url'), 'VqqN6vgjbSBcIijNcacQGg');
+
+    const key = createSigningKey();
+    const csr = new x509.Pkcs10CertificateRequest(createCsr({ privateKey: key, subject: { C: 'DE', O: 'OpenGrid', CN: 'grid.example.org' } }));
+    assert.ok(await csr.verify(), 'CSR self-signature');
+    assert.match(csr.subject, /CN=grid.example.org/);
+    assert.throws(() => createCsr({ privateKey: key, subject: { C: 'Germany', CN: 'x' } }), /country/);
+
+    const rp = await relyingParty();
+    assert.throws(() => parseWalletSigning({ privateKey: key, certificate: rp.certificate }), /does not belong/);
+    assert.ok(parseWalletSigning({ privateKey: rp.privateKey, certificate: rp.certificate }).chain.length);
+    assert.deepEqual(androidOrigins(['00'.repeat(32).match(/../g).join(':')]), ['android:apk-key-hash:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA']);
+});
+
+test('built-in IACA roots: the Sparkasse root is trusted by default and can be switched off', async () => {
+    const { loadBuiltinRoots } = await import('../server/age-eudi.js');
+    const [sparkasse] = loadBuiltinRoots(['sparkasse']);
+    assert.match(new x509.X509Certificate(sparkasse).subject, /Sparkasse Identity Key/);
+    const withRoot = await eudiApp({ builtinRoots: 'sparkasse' });
+    const headers = await register(withRoot, 'peer-root');
+    await startCheck(withRoot, 'peer-root', headers);
+    const answer = (await finishCheck(withRoot, 'peer-root', headers, { data: { vp_token: {} } })).json();
+    assert.notEqual(answer.reason, 'No trusted issuers configured', 'the built-in root counts as a trusted issuer');
 });

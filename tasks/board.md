@@ -135,6 +135,10 @@
     - plan: `eudi`-anbieter erweitern statt neuer anbieter: signierte anfrage (`openid4vp-v1-signed`, JWS mit `x5c`, betreiber-zertifikat von google, schluessel im panel wie das OIDC-secret), verschluesselte antwort (`dc_api.jwt`), weitere doctypes (sparkasse-doctype per sandbox klaeren), wurzel `Sparkasse_IACA_Root_DE.pem` in die anker; android-app: bruecke `digitalCredential` -> credential manager (`GetDigitalCredentialOption`), weil die WebView die DC-API nicht hat
     - ZK: longfellow-verifier als optionaler dienst (eigener container/profil), aus = keine last auf dem router
     - fuer unsere instanz: google-onboarding (CSR, branding, video eines sandbox-durchlaufs) durch den nutzer
+    - [x] W1 router (2026-12-09): signierte anfrage + verschluesselte antwort (`server/age-wallet.js`, nur node:crypto; RFC-7518-testvektor), `AGE_EUDI_SIGNING` im panel (schluessel verschluesselt, nie sichtbar), CSR-erzeugung im panel, doctypes `gid`/`photoid`/eigene, wurzel sparkasse eingebaut (`AGE_EUDI_BUILTIN_ROOTS`), testseite mit google-sandbox-wurzel; android-herkunft `android:apk-key-hash:` aus den app-signern
+    - [ ] W2 android-app: bruecke `digitalCredential` -> credential manager (`GetDigitalCredentialOption`, androidx.credentials), client nimmt die bruecke, wenn die WebView keine DC-API hat
+    - [ ] W3 sandbox-durchlauf (nutzer: sandbox-zugang + testgeraet; google-sandbox-schluessel in AGE_EUDI_SIGNING), dabei sparkassen-doctype herausfinden, video fuers onboarding
+    - [ ] W4 ZK-variante (`mso_mdoc_zk`, longfellow-verifier als eigener dienst), betreiber waehlt
   - plan: phase "umzug PWA -> app per QR" (vor der bekanntmachung)
   - plan: phase 3 push ohne browser (UnifiedPush, gleiche RFC-8291-nachrichten wie heute; FCM optional)
   - plan: phase 4 echtheit (Android Key Attestation, router prueft die kette offline mit google-wurzel + sperrliste; kein Play Integrity)

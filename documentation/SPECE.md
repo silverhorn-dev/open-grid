@@ -2489,7 +2489,30 @@ Ein Klick auf die Benachrichtigung fokussiert die App und oeffnet den Chat
       `nonce` 32 Byte, 5 min, je Peer eine offene Anfrage) mit DCQL nur fuer
       `age_over_18` je erlaubtem Nachweis (`AGE_EUDI_DOCTYPES`: `av` =
       `eu.europa.ec.av.1`, `pid` = `eu.europa.ec.eudi.pid.1`, `mdl` =
-      `org.iso.18013.5.1.mDL`), als `credential_sets`-Alternativen.
+      `org.iso.18013.5.1.mDL`, `gid` = `com.google.wallet.idcard.1`, `photoid` =
+      `org.iso.23220.photoid.1` (Namespace `org.iso.23220.1`), eigene als
+      `doctype=namespace`), als `credential_sets`-Alternativen.
+    - Signiert (Google Wallet, Sparkasse; `server/age-wallet.js`): Ist
+      `AGE_EUDI_SIGNING` mit Zertifikat gesetzt, liefert `age/start`
+      `{ protocol: 'openid4vp-v1-signed', request: { request: <JWS> } }`:
+      - JWS ES256, Header `typ: oauth-authz-req+jwt`, `x5c` = Zertifikat von Google.
+      - `client_id` = `x509_hash:<base64url SHA-256 des Blatts>`.
+      - `expected_origins` = App-Herkunft plus `android:apk-key-hash:...` je
+        App-Signer.
+      - `response_mode: dc_api.jwt`; `client_metadata` = `jwks` (P-256-Schluessel
+        je Anfrage, `ECDH-ES`), `vp_formats_supported`, `gw_rp_metadata_bytes`.
+      - Die Antwort `{ response: <JWE> }` (ECDH-ES, A128GCM/A256GCM) entschluesselt
+        der Router. Im SessionTranscript steht als drittes Feld der
+        RFC-7638-Thumbprint des Antwortschluessels (als Bytes, ersatzweise
+        Base64url-Text).
+      - Eine unverschluesselte Antwort auf eine verschluesselte Anfrage wird
+        abgelehnt.
+    - Schluessel + CSR: Der Router erzeugt den P-256-Schluessel selbst
+      (`POST /api/admin/age-signing/csr`) und speichert ihn verschluesselt
+      (Betreiber-Schluessel). Das Panel sieht ihn nie.
+    - Eingebaute Wurzeln (`server/iaca`): Sparkasse (Standard,
+      `AGE_EUDI_BUILTIN_ROOTS=off` schaltet ab); die Google-Sandbox nur auf der
+      Testseite.
     - App: `navigator.credentials.get({ mediation: 'required', digital: {
       requests: [{ protocol, data: request }] } })`, Antwort unveraendert an
       `age/finish` (`payload = { protocol, data }`).

@@ -205,6 +205,21 @@ async function main() {
         await drag(sheetPoint, 0, Math.max(240, viewport.height * 0.45));
         await waitFor(page, () => document.getElementById('media-modal').classList.contains('hidden'), null, 3000);
 
+        // Galerie/Albenuebersicht: auch Kopfzeile und der Bereich ueber der Karte schliessen (vorher nur der Inhalt).
+        const openOverview = () => page.evaluate(() => { state.albumViewer = null; openMediaModal('Medien'); renderMediaModalMessage('Bilder', 'fa-images'); });
+        await openOverview();
+        await page.waitForTimeout(300);
+        const title = await page.locator('#media-modal-title').boundingBox();
+        await drag({ x: title.x + 10, y: title.y + title.height / 2 }, 0, 220);
+        await waitFor(page, () => document.getElementById('media-modal').classList.contains('hidden'), null, 3000);
+        await openOverview();
+        await page.waitForTimeout(300);
+        const card = await page.locator('#media-modal > div').boundingBox();
+        if (card.y > 30) {
+            await drag({ x: card.x + card.width / 2, y: card.y / 2 }, 0, 220);
+            await waitFor(page, () => document.getElementById('media-modal').classList.contains('hidden'), null, 3000);
+        }
+
         // Profil seitlich wischen = naechstes Profil der Liste (mit Animation); am Ende federt es zurueck.
         await page.evaluate(() => {
             closeMediaModal?.();

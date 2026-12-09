@@ -720,16 +720,30 @@ async function updateChatSwipeCloseSetting(enabled) {
 // ----- Fenster nach unten wischen = schliessen -----
 // `trigger()` liefert die noetige Zugstrecke (Standard SHEET_CLOSE_TRIGGER). Ab dieser Strecke wird die
 // Karte etwas durchsichtig: loslassen schliesst.
-function attachSwipeToClose(scrollContainer, card, close, { trigger = () => SHEET_CLOSE_TRIGGER } = {}) {
+// Der Scroll-Container startet die Geste nur ganz oben. `handles` (Nutzer 2026-12-02): weitere Griffflaechen, die
+// immer starten, z. B. Kopfzeile und der Bereich ueber/neben der Karte (das Overlay; dort nur Beruehrungen
+// ausserhalb der Karte, sonst zaehlte eine Beruehrung doppelt). Vorher reagierte bei Galerie/Alben nur der Inhalt.
+function attachSwipeToClose(scrollContainer, card, close, { trigger = () => SHEET_CLOSE_TRIGGER, handles = [] } = {}) {
     if (!scrollContainer || !card) return;
     let gesture = null;
-    scrollContainer.addEventListener('touchstart', event => {
+    const areas = [
+        { element: scrollContainer, allowed: () => scrollContainer.scrollTop <= 0 },
+        ...handles.filter(Boolean).map(element => ({
+            element,
+            allowed: event => element.contains(card) ? !card.contains(event.target) : true
+        }))
+    ];
+    // Die innerste Flaeche entscheidet (die Beruehrung steigt zu den aeusseren auf und darf die Geste nicht zuruecksetzen).
+    const claimed = new WeakSet();
+    const start = (area, event) => {
+        if (claimed.has(event)) return;
+        claimed.add(event);
         gesture = null;
-        if (event.touches.length !== 1 || scrollContainer.scrollTop > 0) return;
+        if (event.touches.length !== 1 || !area.allowed(event)) return;
         if (event.target.closest('input, textarea, select, [data-no-sheet-swipe]')) return;
-        gesture = { startY: event.touches[0].clientY, startX: event.touches[0].clientX, axis: null, deltaY: 0 };
-    }, { passive: true });
-    scrollContainer.addEventListener('touchmove', event => {
+        gesture = { area, startY: event.touches[0].clientY, startX: event.touches[0].clientX, axis: null, deltaY: 0 };
+    };
+    const move = event => {
         if (!gesture) return;
         const deltaY = event.touches[0].clientY - gesture.startY;
         const deltaX = event.touches[0].clientX - gesture.startX;
@@ -737,7 +751,7 @@ function attachSwipeToClose(scrollContainer, card, close, { trigger = () => SHEE
             if (Math.hypot(deltaX, deltaY) < GESTURE_LOCK_DISTANCE) return;
             gesture.axis = deltaY > 0 && Math.abs(deltaY) > Math.abs(deltaX) ? 'down' : 'other';
         }
-        if (gesture.axis !== 'down' || scrollContainer.scrollTop > 0) return;
+        if (gesture.axis !== 'down' || (gesture.area.element === scrollContainer && scrollContainer.scrollTop > 0)) return;
         gesture.deltaY = Math.max(0, deltaY);
         setStylesNextFrame(card, {
             transition: 'none',
@@ -745,7 +759,7 @@ function attachSwipeToClose(scrollContainer, card, close, { trigger = () => SHEE
             transform: `translate3d(0, ${gesture.deltaY}px, 0)`,
             opacity: gesture.deltaY > trigger() ? '0.6' : ''
         });
-    }, { passive: true });
+    };
     const finish = cancelled => {
         const finished = gesture;
         gesture = null;
@@ -757,8 +771,12 @@ function attachSwipeToClose(scrollContainer, card, close, { trigger = () => SHEE
         }
         springBack(card, 200);
     };
-    scrollContainer.addEventListener('touchend', () => finish(false), { passive: true });
-    scrollContainer.addEventListener('touchcancel', () => finish(true), { passive: true });
+    for (const area of areas) {
+        area.element.addEventListener('touchstart', event => start(area, event), { passive: true });
+        area.element.addEventListener('touchmove', event => { if (gesture?.area === area) move(event); }, { passive: true });
+        area.element.addEventListener('touchend', () => { if (gesture?.area === area) finish(false); }, { passive: true });
+        area.element.addEventListener('touchcancel', () => { if (gesture?.area === area) finish(true); }, { passive: true });
+    }
 }
 
 // ----- Chat: am Ende nach oben ziehen = einstellbare Aktion -----
@@ -997,6 +1015,10 @@ function initGestures() {
         document.getElementById('media-modal-content'),
         document.querySelector('#media-modal > div'),
         closeMediaModal,
-        { trigger: () => (state.albumViewer ? Math.max(ALBUM_SHEET_CLOSE_MIN, window.innerHeight * ALBUM_SHEET_CLOSE_SHARE) : SHEET_CLOSE_TRIGGER) }
+        {
+            trigger: () => (state.albumViewer ? Math.max(ALBUM_SHEET_CLOSE_MIN, window.innerHeight * ALBUM_SHEET_CLOSE_SHARE) : SHEET_CLOSE_TRIGGER),
+            // Kopfzeile (Titel, X) und der Bereich darueber greifen auch.
+            handles: [document.querySelector('#media-modal > div > div:first-child'), document.getElementById('media-modal')]
+        }
     );
 }

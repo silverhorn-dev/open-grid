@@ -561,3 +561,21 @@ test('admin profile schema: ids are kept or assigned and never reused, live for 
     assert.equal((await app.inject({ method: 'DELETE', url: '/api/admin/config/PROFILE_SCHEMAS', headers: H(cookie) })).statusCode, 200);
     assert.equal((await appConfig(app)).profileSchemas.discovery.some(field => field.key === 'pets'), false);
 });
+
+test('admin profile schema with inheritance: clients get resolved lists, the editor the raw form', async () => {
+    const app = await adminApp();
+    const cookie = await setupPasskey(app, authenticator());
+    const env = (await app.inject({ method: 'GET', url: '/api/admin/config', headers: { cookie } })).json().live.PROFILE_SCHEMAS.value;
+    const raw = { ...env, base: env.discovery, event: { extends: 'base', hide: ['bio'], add: [{ key: 'ticket', label: 'Ticket', type: 'string' }] } };
+    const saved = await put(app, 'PROFILE_SCHEMAS', raw, cookie);
+    assert.equal(saved.statusCode, 200, saved.body);
+    const setting = saved.json().setting;
+    assert.equal(setting.value.event.extends, 'base', 'raw form for the editor');
+    assert.ok(Number.isInteger(setting.value.event.add[0].id));
+    const event = (await appConfig(app)).profileSchemas.event;
+    assert.ok(Array.isArray(event));
+    assert.equal(event.some(field => field.key === 'bio'), false);
+    assert.equal(event.at(-1).key, 'ticket');
+    assert.equal((await appConfig(app)).profileSchemas.base, undefined, 'clients never see the base');
+    assert.equal(setting.options.resolved.event.at(-1).key, 'ticket');
+});

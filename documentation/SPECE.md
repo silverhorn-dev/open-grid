@@ -643,6 +643,28 @@ Ein ausgeblendetes Feld zeigt das Formular nicht. Es zaehlt nicht als Pflicht
 und geht nicht raus (`fieldConditionMet` in `outgoingFields`). Der Wert bleibt
 lokal, falls die Bedingung spaeter wieder passt.
 
+**Vererbung (T42 P6)**: `PROFILE_SCHEMAS` darf eine Liste `base` enthalten. Ein
+Modus ist dann entweder eine eigene Liste oder
+`{ extends, add, hide, override }`:
+- `extends`: `base` (Standard) oder ein anderer Modus.
+- `hide`: Schluessel oder IDs; `displayName` darf nicht ausgeblendet werden.
+- `override`: `{ schluessel: { label, hint, required, visibility, ... } }`;
+  `key`, `id`, `type` und `options` sind fest.
+- `add`: weitere Felder, angehaengt.
+
+Der Router loest das zu fertigen Listen auf (`resolveProfileSchemas` in
+`server/profile-schema.js`; Kreise werden abgelehnt) und prueft jede Liste.
+Clients und "Nur zeigen fuer" sehen nur die fertigen Listen (`/api/config`,
+App-Shell), nie `base`. Das Admin-Panel bearbeitet die Rohform:
+- Reiter `base`, "Basis aus diesem Modus anlegen", "Von der Basis erben"
+  (ergibt dieselbe Liste: Fehlendes wird `hide`, Neues `add`).
+- Geerbte Felder per Haken ausblenden, "Eigene Liste statt Vererbung".
+- `override` nur in der JSON-Ansicht.
+
+Basis und Zusaetze teilen sich einen ID-Raum (`_ids._shared`). Ein Zusatz
+bekommt nie eine ID aus Basis oder einer anderen Liste, und spaetere
+Basisfelder landen ueber allen vergebenen IDs.
+
 **Profil-Handshake**: Steht nach dem ersten `KEY_HELLO` noch kein Profil des
 Peers im Cache (neuer Kontakt per Einladung oder erste Nachricht), fragt der
 Client es sofort per `PROFILE_REQUEST` an; Chatliste und Kontaktleiste

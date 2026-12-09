@@ -111,6 +111,21 @@ async function main() {
         await page.waitForSelector('#admin-schema-reset.hidden', { state: 'attached' });
         assert.equal((await (await page.request.get(`${BASE_URL}/api/config`)).json()).profileSchemas.discovery.some(entry => entry.key === 'smoker'), false);
 
+        // Vererbung (Board T42 P6): Basis aus "discovery", "event" erbt und blendet "bio" aus.
+        await page.waitForSelector('#admin-schema-inherit button');
+        await page.locator('#admin-schema-inherit button', { hasText: 'Basis aus diesem Modus anlegen' }).click();
+        await page.locator('#admin-schema-modes button', { hasText: /^event$/ }).click();
+        await page.locator('#admin-schema-inherit button', { hasText: 'Von der Basis erben' }).click();
+        await page.getByLabel('Über mich in diesem Modus zeigen').uncheck();
+        await page.click('[data-admin-action="schema-save"]');
+        await page.waitForSelector('#admin-schema-reset:not(.hidden)');
+        const inherited = (await (await page.request.get(`${BASE_URL}/api/config`)).json()).profileSchemas;
+        assert.equal(inherited.event.some(entry => entry.key === 'bio'), false, 'hidden in event');
+        assert.equal(inherited.discovery.some(entry => entry.key === 'bio'), true, 'still in discovery');
+        assert.equal(inherited.base, undefined);
+        await page.click('[data-admin-action="schema-reset"]');
+        await page.waitForSelector('#admin-schema-reset.hidden', { state: 'attached' });
+
         // Sperren: Peer sperren, in der Liste sehen, aufheben.
         await page.click('[data-admin-tab="bans"]');
         await page.waitForSelector('#admin-ban-list li');

@@ -63,3 +63,36 @@ test('profile schema validation: conditions (Board T42 P5)', () => {
         { key: 'a', label: 'A', type: 'select', options: ['1'], showIf: { field: 'b', in: ['1'] } },
         { key: 'b', label: 'B', type: 'select', options: ['1'], showIf: { field: 'a', in: ['1'] } }]), /loop/);
 });
+
+// Board T42 P6: Vererbung.
+test('profile schema inheritance: base + extends/add/hide/override resolve to lists, ids share one space', async () => {
+    const { resolveProfileSchemas, usesInheritance } = await import('../server/profile-schema.js');
+    const raw = {
+        base: [{ key: 'displayName', label: 'Name' }, { key: 'age', label: 'Alter', type: 'number' }, { key: 'bio', label: 'Bio', type: 'description' }],
+        discovery: { extends: 'base', add: [{ key: 'role', label: 'Rolle', type: 'select', options: ['A', 'B'] }] },
+        event: { extends: 'discovery', hide: ['bio'], override: { age: { required: true, label: 'Alter (Event)' } } },
+        chat: [{ key: 'displayName', label: 'Name' }]
+    };
+    assert.equal(usesInheritance(raw), true);
+    assert.equal(usesInheritance({ chat: raw.chat }), false);
+    const withIds = assignSchemaIds(raw, {}, {}, {});
+    assert.deepEqual(withIds.base.map(field => field.id), [1, 2, 3]);
+    assert.equal(withIds.discovery.add[0].id, 4, 'additions never reuse a base id');
+    const { schemas } = validateProfileSchemas(withIds, ['discovery', 'event', 'chat']);
+    assert.deepEqual(schemas.discovery.map(field => field.key), ['displayName', 'age', 'bio', 'role']);
+    assert.deepEqual(schemas.event.map(field => field.key), ['displayName', 'age', 'role']);
+    assert.equal(schemas.event[1].required, true);
+    assert.equal(schemas.event[1].label, 'Alter (Event)');
+    assert.deepEqual(schemas.event.map(field => field.id), [1, 2, 4], 'ids follow the fields');
+    // Neues Basisfeld spaeter: ueber allen bisherigen IDs.
+    const later = assignSchemaIds({ ...withIds, base: [...withIds.base, { key: 'city', label: 'Stadt' }] }, withIds, withIds._ids, schemas);
+    assert.equal(later.base.at(-1).id, 5);
+    assert.equal(later.discovery.add[0].id, 4, 'existing additions keep theirs');
+
+    assert.throws(() => resolveProfileSchemas({ ...raw, event: { extends: 'event' } }), /loop/);
+    assert.throws(() => resolveProfileSchemas({ ...raw, event: { extends: 'base', hide: ['displayName'] } }), /displayName/);
+    assert.throws(() => resolveProfileSchemas({ ...raw, event: { extends: 'base', override: { age: { type: 'string' } } } }), /cannot be changed/);
+    assert.throws(() => resolveProfileSchemas({ ...raw, event: { extends: 'base', override: { nope: { label: 'x' } } } }), /not an inherited/);
+    assert.throws(() => resolveProfileSchemas({ discovery: { extends: 'base' } }), /base: missing/);
+    assert.throws(() => resolveProfileSchemas({ ...raw, event: { extends: 'base', extra: 1 } }), /unknown keys/);
+});

@@ -2,7 +2,10 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 405 · 2026-12-09
+## Build 406 · 2026-12-09
+- Admin-Panel: Profilfelder lassen sich als gemeinsame Basis pflegen; Modi erben sie, blenden einzelne Felder aus und ergänzen eigene
+
+## Build 405 · 2026-12-09 · `29a3657`
 - Profilfelder können vom Betreiber an eine Bedingung geknüpft werden (z. B. „Wie oft?“ nur bei „Raucher: Ja“); ausgeblendete Angaben sind keine Pflicht und gehen nicht raus
 
 ## Build 404 · 2026-12-09 · `ef659e5`

@@ -45,7 +45,7 @@ import { applyAudienceMinimum, parseAudienceMinimum } from './audience.js';
 import { MAX_THRESHOLD, MIN_THRESHOLD, nudityPublicConfig as describeNudityModels, parseNudityConfig, parseNudityThreshold, registerNudityModelRoutes } from './nudity-model.js';
 import { findCutoutModel, registerCutoutAssets, registerStickerRoutes } from './stickers.js';
 import { parseSttModel, registerSttRoutes } from './stt-model.js';
-import { PROFILE_FIELD_TYPES, assignSchemaIds, validateProfileSchemas } from './profile-schema.js';
+import { PROFILE_FIELD_TYPES, assignSchemaIds, resolveProfileSchemas, usesInheritance, validateProfileSchemas } from './profile-schema.js';
 import { createVerifyRunner, findVerifyModels, inProcessRunner, loadBadgeKey, parseVerifyDays, parseVerifyEnabled, parseVerifySettings, parseVerifyThreshold, registerDetectorAssets, registerVerifyRoutes } from './verify.js';
 
 const MAX_GRID_RESULTS = 100;
@@ -321,19 +321,22 @@ function parseProfileSchema(value) {
 }
 
 // Profil-Schema pro App-Modus (PROFILE_SCHEMAS als JSON-Objekt, z. B. {"chat": [...]}).
-// Fehlende Modi: Chat nutzt das schlanke Schema, alle anderen PROFILE_SCHEMA.
+// Fehlende Modi: Chat nutzt das schlanke Schema, alle anderen PROFILE_SCHEMA. Rohform: mit `base` und
+// erbenden Modi ({ extends, add, hide, override }, server/profile-schema.js resolveProfileSchemas).
 export function parseProfileSchemas(value, baseSchema, modes) {
     const overrides = value ? JSON.parse(value) : {};
     if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) {
         throw new Error('PROFILE_SCHEMAS must be a JSON object keyed by app mode.');
     }
-    return Object.fromEntries(modes.map(mode => {
+    const filled = Object.fromEntries(modes.map(mode => {
         const schema = overrides[mode] ?? (mode === 'chat' ? defaultChatSchema : baseSchema);
-        if (!Array.isArray(schema) || schema.length === 0) {
-            throw new Error(`PROFILE_SCHEMAS.${mode} must be a non-empty JSON array.`);
+        const inherits = schema && typeof schema === 'object' && !Array.isArray(schema);
+        if (!inherits && (!Array.isArray(schema) || schema.length === 0)) {
+            throw new Error(`PROFILE_SCHEMAS.${mode} must be a non-empty JSON array or { extends, add, hide, override }.`);
         }
         return [mode, schema];
     }));
+    return Array.isArray(overrides.base) ? { base: overrides.base, ...filled } : filled;
 }
 
 function isString(value, maxLength) {
@@ -645,9 +648,12 @@ export async function buildApp(options = {}) {
     }
     const apkSource = createApkSource(options.androidApkPath ?? process.env.ANDROID_APK_PATH ?? join(projectDirectory, 'data', 'opengrid.apk'), { now: options.now || Date.now });
     // Live im Admin-Panel (Schema-Editor, Board T42 P2); Startwert aus der Umgebung.
-    const envProfileSchemas = options.profileSchemas
+    // Rohform (mit Vererbung) fuer den Editor, fertige Listen je Modus fuer Clients und Regeln.
+    const envProfileSchemaRaw = options.profileSchemas
         || parseProfileSchemas(process.env.PROFILE_SCHEMAS, profileSchema, appModes);
+    const envProfileSchemas = usesInheritance(envProfileSchemaRaw) ? resolveProfileSchemas(envProfileSchemaRaw) : envProfileSchemaRaw;
     let profileSchemas = envProfileSchemas;
+    let profileSchemaRaw = envProfileSchemaRaw;
     let profileSchemaIds = {};
     // Mindestwerte fuer "Nur zeigen fuer ..." (z. B. {"ranges":{"age":{"min":18}}}), je Grid-Bereich gegen
     // dessen Profil-Schema; der Router mischt sie in jeden Karten-Code.
@@ -992,19 +998,21 @@ export async function buildApp(options = {}) {
         entries: {
             // Zuerst: die Mindestwerte von "Nur zeigen fuer" haengen am Schema.
             PROFILE_SCHEMAS: {
-                env: envProfileSchemas,
+                env: envProfileSchemaRaw,
                 // Feste IDs vergeben (bestehende behalten, neue nie wiederverwenden), server/profile-schema.js.
                 prepare: value => {
                     const input = jsonSetting(value, 'PROFILE_SCHEMAS');
-                    return input === null ? null : assignSchemaIds(input, profileSchemas, profileSchemaIds);
+                    return input === null ? null : assignSchemaIds(input, profileSchemaRaw, profileSchemaIds, profileSchemas);
                 },
                 apply: value => {
-                    if (value === null || value === envProfileSchemas) {
+                    if (value === null || value === envProfileSchemaRaw) {
                         profileSchemas = envProfileSchemas;
+                        profileSchemaRaw = envProfileSchemaRaw;
                         profileSchemaIds = {};
                     } else {
                         const { schemas, ids } = validateProfileSchemas(value, appModes);
                         profileSchemas = schemas;
+                        profileSchemaRaw = value;
                         profileSchemaIds = ids;
                     }
                     audienceMinimums = {
@@ -1012,7 +1020,8 @@ export async function buildApp(options = {}) {
                         event: parseAudienceMinimum(audienceMinimumRule, audienceSchemaFor('event'))
                     };
                 },
-                options: () => ({ modes: appModes, types: PROFILE_FIELD_TYPES })
+                // resolved: fertige Listen (Editor zeigt Geerbtes daraus, wenn noetig).
+                options: () => ({ modes: appModes, types: PROFILE_FIELD_TYPES, resolved: profileSchemas })
             },
             FLAME_VISIBLE_HOURS: {
                 env: flameEnv.visibleHours,

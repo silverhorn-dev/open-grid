@@ -1042,7 +1042,7 @@ async function refreshSchema() {
     if (!setting) return;
     const value = schemaClone(setting.value) || {};
     adminState.schema = {
-        modes: setting.options?.modes || Object.keys(value).filter(key => key !== '_ids'),
+        modes: setting.options?.modes || Object.keys(value).filter(key => key !== '_ids' && key !== 'base'),
         types: setting.options?.types || ['string'],
         source: setting.source,
         updatedAt: setting.updatedAt,
@@ -1098,12 +1098,131 @@ function moveItem(list, index, direction) {
     return true;
 }
 
+// ----- Vererbung (Board T42 P6) -----
+// Rohform: `base` + je Modus eine eigene Liste oder { extends, add, hide, override }. Der Router loest auf
+// (server/profile-schema.js); hier nur fuer Anzeige und Vorschau dasselbe in klein.
+function schemaEditorModes() {
+    return [...(Array.isArray(adminState.schema.draft.base) ? ['base'] : []), ...adminState.schema.modes];
+}
+
+function draftResolved(mode, stack = []) {
+    const draft = adminState.schema.draft;
+    if (mode === 'base') return draft.base || [];
+    const entry = draft[mode];
+    if (Array.isArray(entry)) return entry;
+    if (!entry || typeof entry !== 'object' || stack.includes(mode)) return [];
+    const parent = draftResolved(entry.extends || 'base', [...stack, mode]);
+    const hide = new Set(entry.hide || []);
+    const override = entry.override || {};
+    return [...parent.filter(field => !hide.has(field.key) && !hide.has(field.id)).map(field => (override[field.key] ? { ...field, ...override[field.key] } : field)), ...(entry.add || [])];
+}
+
+// Die bearbeitbare Liste des Modus: eigene Felder bzw. die Zusaetze eines erbenden Modus.
+function editableSchemaFields(slot, mode = adminState.schemaMode) {
+    const entry = adminState.schema[slot][mode];
+    if (Array.isArray(entry)) return entry;
+    if (entry && typeof entry === 'object') {
+        if (slot === 'draft' && !Array.isArray(entry.add)) entry.add = [];
+        return entry.add || [];
+    }
+    return [];
+}
+
+function renderSchemaInheritance() {
+    const box = document.getElementById('admin-schema-inherit');
+    const draft = adminState.schema.draft;
+    const mode = adminState.schemaMode;
+    const entry = draft[mode];
+    const parts = [];
+    const button = (labelText, action) => {
+        const element = document.createElement('button');
+        element.type = 'button';
+        element.className = 'btn-secondary';
+        element.textContent = labelText;
+        element.addEventListener('click', () => {
+            action();
+            markSchemaDirty();
+            renderSchemaEditor();
+        });
+        return element;
+    };
+    if (mode === 'base') {
+        const note = document.createElement('p');
+        note.className = 'setting-desc';
+        note.textContent = t('admin.schemaBaseText');
+        parts.push(note);
+    } else if (Array.isArray(entry)) {
+        if (!Array.isArray(draft.base)) {
+            parts.push(button(t('admin.schemaCreateBase'), () => { draft.base = schemaClone(entry); }));
+        } else {
+            // Gleiches Ergebnis wie vorher: was die Basis nicht hat, wird Zusatz; was fehlt, wird ausgeblendet.
+            parts.push(button(t('admin.schemaInherit'), () => {
+                const keys = new Set(entry.map(field => field.key));
+                const baseKeys = new Set(draft.base.map(field => field.key));
+                draft[mode] = { extends: 'base', hide: draft.base.filter(field => !keys.has(field.key)).map(field => field.key), add: entry.filter(field => !baseKeys.has(field.key)) };
+            }));
+        }
+    } else if (entry && typeof entry === 'object') {
+        const parentLabel = document.createElement('label');
+        parentLabel.className = 'admin-schema-condition';
+        const parentSelect = document.createElement('select');
+        parentSelect.className = 'setting-select';
+        for (const option of schemaEditorModes().filter(other => other !== mode)) {
+            const element = document.createElement('option');
+            element.value = option;
+            element.textContent = option;
+            element.selected = (entry.extends || 'base') === option;
+            parentSelect.append(element);
+        }
+        parentSelect.addEventListener('change', () => {
+            entry.extends = parentSelect.value;
+            markSchemaDirty();
+            renderSchemaEditor();
+        });
+        parentLabel.append(`${t('admin.schemaExtends')} `, parentSelect);
+        parts.push(parentLabel, button(t('admin.schemaOwnList'), () => { draft[mode] = schemaClone(draftResolved(mode)); }));
+        // Geerbte Felder: nur ausblenden (Aenderungen an Texten ueber "override" in der JSON-Ansicht).
+        const inherited = document.createElement('ul');
+        inherited.className = 'admin-schema-inherited';
+        const hide = new Set(entry.hide || []);
+        for (const field of draftResolved(entry.extends || 'base', [mode])) {
+            const item = document.createElement('li');
+            const check = document.createElement('input');
+            Object.assign(check, { type: 'checkbox', checked: !hide.has(field.key), disabled: field.key === 'displayName' });
+            check.setAttribute('aria-label', t('admin.schemaInheritedShow', { label: localizedText(field.label) || field.key }));
+            check.addEventListener('change', () => {
+                if (check.checked) hide.delete(field.key);
+                else hide.add(field.key);
+                entry.hide = [...hide];
+                markSchemaDirty();
+            });
+            const name = document.createElement('span');
+            name.textContent = `${localizedText(entry.override?.[field.key]?.label ?? field.label) || field.key} `;
+            const key = document.createElement('code');
+            key.className = 'admin-setting-key';
+            key.textContent = field.key;
+            item.append(check, ' ', name, key);
+            inherited.append(item);
+        }
+        const title = document.createElement('p');
+        title.className = 'setting-desc';
+        title.textContent = t('admin.schemaInheritedTitle');
+        parts.push(title, inherited);
+        const addTitle = document.createElement('p');
+        addTitle.className = 'setting-desc';
+        addTitle.textContent = t('admin.schemaAddedTitle');
+        parts.push(addTitle);
+    }
+    box.replaceChildren(...parts);
+}
+
 function renderSchemaEditor() {
     const schema = adminState.schema;
     const root = document.getElementById('admin-schema-editor');
     if (!schema || !root) return;
+    if (!schemaEditorModes().includes(adminState.schemaMode)) adminState.schemaMode = schemaEditorModes()[0];
     const modes = document.getElementById('admin-schema-modes');
-    modes.replaceChildren(...schema.modes.map(mode => {
+    modes.replaceChildren(...schemaEditorModes().map(mode => {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = `admin-range-btn${mode === adminState.schemaMode ? ' is-active' : ''}`;
@@ -1119,8 +1238,9 @@ function renderSchemaEditor() {
         ? t('admin.sourcePanel', { time: new Date(schema.updatedAt).toLocaleString(i18nLocale()) })
         : t('admin.sourceEnv');
     document.getElementById('admin-schema-reset').classList.toggle('hidden', schema.source !== 'panel');
-    const fields = schema.draft[adminState.schemaMode] || [];
-    const savedKeys = new Set((schema.saved[adminState.schemaMode] || []).map(field => field.key));
+    renderSchemaInheritance();
+    const fields = editableSchemaFields('draft');
+    const savedKeys = new Set(editableSchemaFields('saved').map(field => field.key));
     root.replaceChildren(...fields.map((field, index) => schemaFieldCard(fields, field, index, savedKeys.has(field.key))));
     document.getElementById('admin-schema-json').value = JSON.stringify(schema.draft, null, 2);
     renderSchemaPreview();
@@ -1278,7 +1398,7 @@ function schemaFieldCard(fields, field, index, saved) {
         }, label()));
     }
     card.append(more);
-    if (field.key !== 'displayName') card.append(schemaConditionEditor(fields, field));
+    if (field.key !== 'displayName') card.append(schemaConditionEditor(draftResolved(adminState.schemaMode), field));
     if (SCHEMA_OPTION_TYPES.includes(field.type)) card.append(schemaOptionsEditor(field, saved));
     return card;
 }
@@ -1360,7 +1480,7 @@ function schemaOptionsEditor(field, saved) {
     field.options = (field.options || []).map(option => (option && typeof option === 'object' ? option : { value: String(option) }));
     const savedValues = new Set();
     if (saved) {
-        const before = (adminState.schema.saved[adminState.schemaMode] || []).find(entry => entry.key === field.key);
+        const before = editableSchemaFields('saved').find(entry => entry.key === field.key);
         (before?.options || []).forEach(option => savedValues.add(String(option && typeof option === 'object' ? option.value : option)));
     }
     field.options.forEach((option, index) => {
@@ -1402,8 +1522,8 @@ function schemaOptionsEditor(field, saved) {
 }
 
 function addSchemaField() {
-    const fields = adminState.schema?.draft[adminState.schemaMode];
-    if (!fields) return;
+    if (!adminState.schema) return;
+    const fields = editableSchemaFields('draft');
     let number = fields.length + 1;
     while (fields.some(field => field.key === `field${number}`)) number += 1;
     fields.push({ key: `field${number}`, label: { de: '', en: '' }, type: 'string' });
@@ -1415,8 +1535,8 @@ function addSchemaField() {
 // Vorschau: so sieht das Formular in der App aus (nur Anzeige).
 function renderSchemaPreview() {
     const preview = document.getElementById('admin-schema-preview');
-    const fields = adminState.schema?.draft[adminState.schemaMode];
-    if (!preview || !fields) return;
+    if (!preview || !adminState.schema) return;
+    const fields = draftResolved(adminState.schemaMode);
     preview.replaceChildren(...fields.flatMap(field => {
         const parts = [];
         if (field.section) {

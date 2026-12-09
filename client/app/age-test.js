@@ -2,8 +2,15 @@
 // Fragt die Wallet wie beim echten Nachweis (server/age-eudi.js), schaltet aber nichts frei und speichert
 // nichts. Nur ausgeliefert, wenn der Router die Testseite anbietet (AGE_EUDI_TEST, Feature "agetest").
 
+// safety.js (Bruecke zur Android-App) ist nicht auf jeder Seite geladen; dann nur die Browser-API.
 function walletApiSupported() {
+    if (typeof digitalCredentialsSupported === 'function') return digitalCredentialsSupported();
     return typeof window.DigitalCredential === 'function' && typeof navigator.credentials?.get === 'function';
+}
+
+function askWallet(requests) {
+    if (typeof requestWalletCredential === 'function') return requestWalletCredential(requests);
+    return navigator.credentials.get({ mediation: 'required', digital: { requests } });
 }
 
 async function ageTestRequest(path, body) {
@@ -36,10 +43,7 @@ async function testEudiWallet() {
         const start = await ageTestRequest('start', {});
         let credential;
         try {
-            credential = await navigator.credentials.get({
-                mediation: 'required',
-                digital: { requests: [{ protocol: start.protocol, data: start.request }] }
-            });
+            credential = await askWallet([{ protocol: start.protocol, data: start.request }]);
         } catch (error) {
             show(`${t('safety.walletCancelled')}\n${error.name}: ${error.message}`);
             return;

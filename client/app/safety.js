@@ -172,8 +172,28 @@ async function finishPendingAgeCallback() {
 
 // EU-Altersnachweis: der Browser zeigt die passenden Wallets, der Nutzer gibt nur "ueber 18" frei.
 // Chrome/Edge ab 141, Safari ab 26; ohne Unterstuetzung ein Hinweis statt eines Fehlers.
+// In der Android-App fragt die App selbst (Credential Manager, native.js), weil die WebView die API nicht hat.
+function nativeWalletAvailable() {
+    return typeof nativeBridge !== 'undefined' && Boolean(nativeBridge.port && nativeBridge.capabilities?.digitalCredential);
+}
+
 function digitalCredentialsSupported() {
-    return typeof window.DigitalCredential === 'function' && typeof navigator.credentials?.get === 'function';
+    return nativeWalletAvailable() || (typeof window.DigitalCredential === 'function' && typeof navigator.credentials?.get === 'function');
+}
+
+// Gleiche Anfrage, gleiche Antwort ({ protocol, data }) ueber Browser oder App; Abbruch als AbortError.
+const WALLET_TIMEOUT_MS = 5 * 60 * 1000;
+async function requestWalletCredential(requests) {
+    if (nativeWalletAvailable()) {
+        const answer = await nativeCall('digitalCredential', { requestJson: JSON.stringify({ requests }) }, WALLET_TIMEOUT_MS);
+        if (answer?.cancelled) {
+            const error = new Error('Wallet request cancelled');
+            error.name = 'AbortError';
+            throw error;
+        }
+        return answer;
+    }
+    return navigator.credentials.get({ mediation: 'required', digital: { requests } });
 }
 
 async function presentEudiCredential(start) {
@@ -183,10 +203,7 @@ async function presentEudiCredential(start) {
     }
     let credential;
     try {
-        credential = await navigator.credentials.get({
-            mediation: 'required',
-            digital: { requests: [{ protocol: start.protocol, data: start.request }] }
-        });
+        credential = await requestWalletCredential([{ protocol: start.protocol, data: start.request }]);
     } catch (error) {
         logDebug(`Wallet request ended: ${error.name} ${error.message}`);
         showToast(['NotAllowedError', 'AbortError'].includes(error.name) ? t('safety.walletCancelled') : t('safety.walletFailed'), 'warning');

@@ -9,14 +9,14 @@ val appLinkHost = (findProperty("opengrid.appLinkHost") as String?)?.takeIf { it
 
 android {
     namespace = "org.opengrid.app"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "org.opengrid.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 14
-        versionName = "0.3.9"
+        versionCode = 15
+        versionName = "0.4.0"
         manifestPlaceholders["appLinkHost"] = appLinkHost
     }
 
@@ -61,4 +61,7 @@ dependencies {
     // WebSocket fuer den Posteingang (InboxService), ohne WebView.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.webkit:webkit:1.11.0")
+    // Altersnachweis aus der Wallet (DigitalCredentials.kt): die WebView hat die Digital Credentials API nicht.
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
 }

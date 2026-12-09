@@ -559,6 +559,10 @@ class MainActivity : FragmentActivity(), Bridge.Handler {
         }
     }
 
+    override fun requestDigitalCredential(requestJson: String, done: (String?, String?) -> Unit) {
+        DigitalCredentials.request(this, requestJson, done)
+    }
+
     override fun requestLocationPermission(done: (Boolean) -> Unit) {
         if (NativeLocation.permitted(this)) return done(true)
         locationCallback?.invoke(false)

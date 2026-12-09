@@ -76,6 +76,16 @@ Identitaet. Einen Export/Import gibt es noch nicht; Umzug siehe Entscheidung 7.
   `capabilities()`, Teilen-Ziel (Bilder aus anderen Apps, wie heute
   `share_target`), Haptik.
 - Nichts davon bekommt Klartext ausser dem, was die Funktion braucht.
+- `digitalCredential` (App 0.4.0): Altersnachweis aus der Wallet (EU-Wallet,
+  Google Wallet/Sparkasse) ueber den Credential Manager
+  (`androidx.credentials`, `GetDigitalCredentialOption`), weil die WebView die
+  Digital Credentials API nicht hat. Die PWA schickt dieselbe Anfrage wie im
+  Browser (`{ requests: [{ protocol, data }] }`), die App gibt
+  `credentialJson` (`{ protocol, data }`) unveraendert zurueck, Abbruch =
+  `{ cancelled: true }`. Die Wallet sieht als Herkunft
+  `android:apk-key-hash:...`; der Router nimmt sie aus den App-Signern
+  (`ANDROID_APP_SIGNERS`) in `expected_origins` auf. Nur im Fenster, Android 9+
+  (Capability `digitalCredential`). Dafuer `compileSdk 35` (targetSdk bleibt 34).
 
 ### Hintergrund und Benachrichtigungen (App 0.2.0; seit 0.3.0 ersetzt durch "Kern im Hintergrund", K4)
 

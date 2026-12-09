@@ -136,7 +136,7 @@
     - ZK: longfellow-verifier als optionaler dienst (eigener container/profil), aus = keine last auf dem router
     - fuer unsere instanz: google-onboarding (CSR, branding, video eines sandbox-durchlaufs) durch den nutzer
     - [x] W1 router (2026-12-09): signierte anfrage + verschluesselte antwort (`server/age-wallet.js`, nur node:crypto; RFC-7518-testvektor), `AGE_EUDI_SIGNING` im panel (schluessel verschluesselt, nie sichtbar), CSR-erzeugung im panel, doctypes `gid`/`photoid`/eigene, wurzel sparkasse eingebaut (`AGE_EUDI_BUILTIN_ROOTS`), testseite mit google-sandbox-wurzel; android-herkunft `android:apk-key-hash:` aus den app-signern
-    - [ ] W2 android-app: bruecke `digitalCredential` -> credential manager (`GetDigitalCredentialOption`, androidx.credentials), client nimmt die bruecke, wenn die WebView keine DC-API hat
+    - [x] W2 android-app (2026-12-09, app 0.4.0): bruecke `digitalCredential` -> credential manager (`DigitalCredentials.kt`, androidx.credentials 1.5.0, compileSdk 35 / AGP 8.7.3), client (`requestWalletCredential` in safety.js) nimmt die bruecke, wenn die app sie meldet; auf echtem geraet noch ungetestet (-> W3)
     - [ ] W3 sandbox-durchlauf (nutzer: sandbox-zugang + testgeraet; google-sandbox-schluessel in AGE_EUDI_SIGNING), dabei sparkassen-doctype herausfinden, video fuers onboarding
     - [ ] W4 ZK-variante (`mso_mdoc_zk`, longfellow-verifier als eigener dienst), betreiber waehlt
   - plan: phase "umzug PWA -> app per QR" (vor der bekanntmachung)

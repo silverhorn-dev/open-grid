@@ -36,13 +36,15 @@ class Bridge(
         fun authenticateBiometric(title: String, cancel: String, done: (Boolean) -> Unit)
         // Standort-Recht (NativeLocation); Ergebnis spaeter ueber `done`.
         fun requestLocationPermission(done: (Boolean) -> Unit)
+        // Wallet-Nachweis ueber den Credential Manager (DigitalCredentials); done(credentialJson, fehler).
+        fun requestDigitalCredential(requestJson: String, done: (String?, String?) -> Unit)
     }
 
     companion object {
         const val PROTOCOL = 1
         const val OBJECT_NAME = "OpenGridNative"
         // Muss zu NATIVE_REQUEST_TYPES / NATIVE_EVENT_TYPES in client/app/native.js passen (test/android-app.test.js).
-        val REQUEST_TYPES = listOf("capabilities", "secureScreen", "takeShare", "notify", "notifications", "background", "inbox", "coreStatus", "replyResult", "recordAudio", "note", "saveFile", "biometric", "location")
+        val REQUEST_TYPES = listOf("capabilities", "secureScreen", "takeShare", "notify", "notifications", "background", "inbox", "coreStatus", "replyResult", "recordAudio", "note", "saveFile", "biometric", "location", "digitalCredential")
         val EVENT_TYPES = listOf("shareReady", "openChat", "notificationReply", "appVisibility")
 
         fun install(webView: WebView, bridge: Bridge): Boolean {
@@ -177,6 +179,21 @@ class Bridge(
                         }
                     }
                 }
+                // Altersnachweis aus der Wallet ueber den Credential Manager (DigitalCredentials.kt), nur im Fenster.
+                "digitalCredential" -> {
+                    val activity = handler ?: return reply(false, "No window")
+                    val requestJson = data?.optString("requestJson").orEmpty()
+                    if (requestJson.isBlank() || requestJson.length > DigitalCredentials.MAX_REQUEST_CHARS) return reply(false, "Invalid request")
+                    CrashLog.event(appContext, "wallet: credential manager asked")
+                    activity.requestDigitalCredential(requestJson) { credentialJson, error ->
+                        CrashLog.event(appContext, "wallet: ${error ?: "answer"}")
+                        when {
+                            credentialJson != null -> reply(true, JSONObject(credentialJson))
+                            error == "cancelled" -> reply(true, JSONObject().put("cancelled", true))
+                            else -> reply(false, error ?: "failed")
+                        }
+                    }
+                }
                 // Kurze Diagnose-Notiz der PWA (Start mit Speicherstand), ueberlebt einen Verlust der WebView-Daten.
                 "note" -> {
                     CrashLog.event(appContext, data?.optString("text").orEmpty().take(200))
@@ -251,6 +268,8 @@ class Bridge(
         .put("saveFile", true)
         .put("biometric", true)
         .put("location", true)
+        // Wallet ueber den Credential Manager (Android 9+).
+        .put("digitalCredential", android.os.Build.VERSION.SDK_INT >= 28)
         .put("rendererGone", CrashLog.last(appContext) ?: JSONObject.NULL)
         .put("nativeEvents", CrashLog.events(appContext))
 

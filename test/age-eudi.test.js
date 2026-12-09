@@ -241,6 +241,23 @@ test('app asks the wallet via the Digital Credentials API and sends only its ans
     assert.deepEqual(toasts, [['safety.ageConfirmed', 'done']]);
 });
 
+// Android-App: die WebView hat die API nicht, die App fragt ueber den Credential Manager (Bridge "digitalCredential").
+test('in the android app the wallet is asked through the native bridge, cancel maps to a cancelled toast', async () => {
+    const calls = [];
+    const { context, toasts, posted } = await loadClientSafety({ supported: false, get: async () => assert.fail('the WebView has no DC API') });
+    context.nativeBridge = { port: {}, capabilities: { digitalCredential: true } };
+    context.nativeCall = async (type, data) => {
+        calls.push([type, JSON.parse(data.requestJson)]);
+        return { protocol: 'openid4vp-v1-signed', data: { response: 'jwe' } };
+    };
+    await context.presentEudiCredential({ protocol: 'openid4vp-v1-signed', request: { request: 'jws' } });
+    assert.deepEqual(calls, [['digitalCredential', { requests: [{ protocol: 'openid4vp-v1-signed', data: { request: 'jws' } }] }]]);
+    assert.deepEqual(JSON.parse(JSON.stringify(posted)), [['age/finish', { payload: { protocol: 'openid4vp-v1-signed', data: { response: 'jwe' } } }]]);
+    context.nativeCall = async () => ({ cancelled: true });
+    await context.presentEudiCredential({ protocol: 'p', request: {} });
+    assert.deepEqual(toasts.at(-1), ['safety.walletCancelled', 'warning']);
+});
+
 test('app explains unsupported browsers and cancelled wallet dialogs', async () => {
     const unsupported = await loadClientSafety({ supported: false, get: async () => assert.fail('must not ask') });
     await unsupported.context.presentEudiCredential({ protocol: 'p', request: {} });

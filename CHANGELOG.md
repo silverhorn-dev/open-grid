@@ -2,7 +2,10 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 408 · 2026-12-09
+## Build 409 · 2026-12-09
+- Android-App 0.4.0: Altersnachweis aus der Wallet (EU-Wallet, Google Wallet/Sparkasse) funktioniert jetzt auch in der App, über den Wallet-Dialog von Android
+
+## Build 408 · 2026-12-09 · `ea55353`
 - Altersnachweis über Google Wallet vorbereitet (z. B. Sparkasse): signierte Anfragen und verschlüsselte Antworten, die Zertifikatsanfrage für Google entsteht im Admin-Panel, der Schlüssel bleibt verschlüsselt auf dem Router
 - Die Wallet-Testseite fragt jetzt auch Google-Ausweise ab
 

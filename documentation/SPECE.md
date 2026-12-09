@@ -579,6 +579,23 @@ des Chats mit ihm (`profileSchemaForPeer`): "Chat & Freunde" = `chat`-Schema
 ohne Chat (z. B. aus dem Grid) das Schema des aktiven Modus. Immer plus
 `displayName`. Fremde Profile zeigen auch Felder aus anderen Schemas an.
 
+**Schema-Editor (Admin-Panel, Reiter "Profil")**: `PROFILE_SCHEMAS` ist eine
+Live-Einstellung (`/api/admin/config/PROFILE_SCHEMAS`). Die Umgebung ist der
+Startwert, ein im Panel gespeichertes Schema liegt in `admin_settings` und gilt
+sofort (`/api/config` `profileSchemas`, eingebettetes Schema der App-Shell)
+und nach einem Neustart. Beim Speichern vergibt der Router feste IDs
+(`server/profile-schema.js` `assignSchemaIds`). Bestehende Felder (nach `key`)
+und Optionen (nach `value`) behalten ihre ID, auch die fruehere implizite
+"Position + 1". Neue bekommen die naechste ID ueber dem Hochwasser je Modus
+(`_ids`, mitgespeichert, nicht an Clients). Entfernte IDs werden nicht
+wiederverwendet, ausser der Raum (127 Felder, 32 Optionen) ist voll. Die
+Pruefung (`validateProfileSchemas`) verlangt fuer jeden Modus ein Schema mit
+`displayName`, eindeutigen Schluesseln und IDs und bekannten Typen. Danach
+werden die `AUDIENCE_MINIMUM`-Mindestwerte gegen das neue Schema neu
+aufgeloest. Im Editor sind Schluessel und Optionswerte gespeicherter Felder
+fest; Anzeigenamen (de/en), Reihenfolge, Typ neuer Felder, Pflichtfeld und
+Min/Max sind frei.
+
 **Profil-Handshake**: Steht nach dem ersten `KEY_HELLO` noch kein Profil des
 Peers im Cache (neuer Kontakt per Einladung oder erste Nachricht), fragt der
 Client es sofort per `PROFILE_REQUEST` an; Chatliste und Kontaktleiste

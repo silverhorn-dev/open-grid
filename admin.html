@@ -45,6 +45,7 @@
             <button data-admin-tab="reports" role="tab" class="admin-tab"><span data-i18n="admin.tabReports">Meldungen</span> <span id="admin-report-badge" class="admin-badge hidden"></span></button>
             <button data-admin-tab="gifs" role="tab" class="admin-tab"><span data-i18n="admin.tabGifs">GIFs</span> <span id="admin-gif-badge" class="admin-badge hidden"></span></button>
             <button data-admin-tab="stickers" role="tab" class="admin-tab" data-i18n="admin.tabStickers">Sticker</button>
+            <button data-admin-tab="profile" role="tab" class="admin-tab" data-i18n="admin.tabProfile">Profil</button>
             <button data-admin-tab="bans" role="tab" class="admin-tab" data-i18n="admin.tabBans">Sperren</button>
             <button data-admin-tab="passkeys" role="tab" class="admin-tab" data-i18n="admin.tabPasskeys">Passkeys</button>
         </nav>
@@ -148,6 +149,37 @@
                 </div>
                 <ul id="admin-sticker-list" class="admin-list"></ul>
             </section>
+        </section>
+
+        <section data-admin-view="profile" class="admin-view hidden">
+            <section class="settings-card">
+                <h2 data-i18n="admin.schemaTitle" class="settings-card-title">Profil-Schema</h2>
+                <p data-i18n="admin.schemaText" class="setting-desc px-4 pb-2">Felder des Profils je Modus. Änderungen gelten nach dem Speichern sofort für alle. Schlüssel und Optionswerte bestehender Felder sind fest, weil gespeicherte Profile daran hängen; Anzeigenamen kannst du jederzeit ändern.</p>
+                <div class="px-4 pb-2 flex flex-wrap items-center gap-2">
+                    <div id="admin-schema-modes" class="admin-range"></div>
+                    <span id="admin-schema-source" class="admin-source"></span>
+                </div>
+                <div id="admin-schema-editor" class="admin-schema-editor"></div>
+                <div class="setting-block admin-setting-actions flex-wrap">
+                    <button data-admin-action="schema-add-field" class="btn-secondary" data-i18n="admin.schemaAddField">Feld hinzufügen</button>
+                    <button data-admin-action="schema-save" class="btn-primary" data-i18n="admin.save">Speichern</button>
+                    <button data-admin-action="schema-discard" class="btn-secondary" data-i18n="admin.schemaDiscard">Verwerfen</button>
+                    <button id="admin-schema-reset" data-admin-action="schema-reset" class="btn-secondary hidden" data-i18n="admin.reset">Zurücksetzen</button>
+                    <span id="admin-schema-status" class="setting-desc" role="status"></span>
+                </div>
+                <p id="admin-schema-error" class="setting-desc text-red-300 px-4 pb-2 hidden" role="alert"></p>
+            </section>
+            <section class="settings-card mt-4">
+                <h2 data-i18n="admin.schemaPreview" class="settings-card-title">Vorschau</h2>
+                <div id="admin-schema-preview" class="setting-block space-y-2"></div>
+            </section>
+            <details class="settings-card mt-4">
+                <summary data-i18n="admin.schemaJson" class="settings-card-title cursor-pointer">Als JSON bearbeiten</summary>
+                <div class="setting-block space-y-2">
+                    <textarea id="admin-schema-json" rows="12" class="setting-input w-full font-mono text-xs" data-i18n-attr="aria-label:admin.schemaJson" aria-label="Als JSON bearbeiten"></textarea>
+                    <button data-admin-action="schema-json" class="btn-secondary" data-i18n="admin.schemaJsonApply">JSON übernehmen</button>
+                </div>
+            </details>
         </section>
 
         <section data-admin-view="bans" class="admin-view hidden">

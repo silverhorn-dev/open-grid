@@ -45,6 +45,7 @@ import { applyAudienceMinimum, parseAudienceMinimum } from './audience.js';
 import { MAX_THRESHOLD, MIN_THRESHOLD, nudityPublicConfig as describeNudityModels, parseNudityConfig, parseNudityThreshold, registerNudityModelRoutes } from './nudity-model.js';
 import { findCutoutModel, registerCutoutAssets, registerStickerRoutes } from './stickers.js';
 import { parseSttModel, registerSttRoutes } from './stt-model.js';
+import { PROFILE_FIELD_TYPES, assignSchemaIds, validateProfileSchemas } from './profile-schema.js';
 import { createVerifyRunner, findVerifyModels, inProcessRunner, loadBadgeKey, parseVerifyDays, parseVerifyEnabled, parseVerifySettings, parseVerifyThreshold, registerDetectorAssets, registerVerifyRoutes } from './verify.js';
 
 const MAX_GRID_RESULTS = 100;
@@ -643,8 +644,11 @@ export async function buildApp(options = {}) {
         app.log.warn(`${error.message}; ignoring ANDROID_APP_SIGNERS`);
     }
     const apkSource = createApkSource(options.androidApkPath ?? process.env.ANDROID_APK_PATH ?? join(projectDirectory, 'data', 'opengrid.apk'), { now: options.now || Date.now });
-    const profileSchemas = options.profileSchemas
+    // Live im Admin-Panel (Schema-Editor, Board T42 P2); Startwert aus der Umgebung.
+    const envProfileSchemas = options.profileSchemas
         || parseProfileSchemas(process.env.PROFILE_SCHEMAS, profileSchema, appModes);
+    let profileSchemas = envProfileSchemas;
+    let profileSchemaIds = {};
     // Mindestwerte fuer "Nur zeigen fuer ..." (z. B. {"ranges":{"age":{"min":18}}}), je Grid-Bereich gegen
     // dessen Profil-Schema; der Router mischt sie in jeden Karten-Code.
     let audienceMinimumRule = options.audienceMinimum ?? process.env.AUDIENCE_MINIMUM ?? null;
@@ -986,6 +990,30 @@ export async function buildApp(options = {}) {
     const liveConfig = createLiveConfig({
         store, log: app.log, now,
         entries: {
+            // Zuerst: die Mindestwerte von "Nur zeigen fuer" haengen am Schema.
+            PROFILE_SCHEMAS: {
+                env: envProfileSchemas,
+                // Feste IDs vergeben (bestehende behalten, neue nie wiederverwenden), server/profile-schema.js.
+                prepare: value => {
+                    const input = jsonSetting(value, 'PROFILE_SCHEMAS');
+                    return input === null ? null : assignSchemaIds(input, profileSchemas, profileSchemaIds);
+                },
+                apply: value => {
+                    if (value === null || value === envProfileSchemas) {
+                        profileSchemas = envProfileSchemas;
+                        profileSchemaIds = {};
+                    } else {
+                        const { schemas, ids } = validateProfileSchemas(value, appModes);
+                        profileSchemas = schemas;
+                        profileSchemaIds = ids;
+                    }
+                    audienceMinimums = {
+                        public: parseAudienceMinimum(audienceMinimumRule, audienceSchemaFor('public')),
+                        event: parseAudienceMinimum(audienceMinimumRule, audienceSchemaFor('event'))
+                    };
+                },
+                options: () => ({ modes: appModes, types: PROFILE_FIELD_TYPES })
+            },
             FLAME_VISIBLE_HOURS: {
                 env: flameEnv.visibleHours,
                 apply: value => { flameSettings.visibleHours = parseFlameSetting('visibleHours', value); }

@@ -1846,3 +1846,19 @@ body.app-locked {
     background: rgb(51 65 85);
 }
 
+
+/* Profil-Schema-Editor (Admin-Panel, Board T42 P2) */
+.admin-schema-editor { display: flex; flex-direction: column; }
+.admin-schema-field { display: flex; flex-direction: column; gap: 0.5rem; border-top: 1px solid rgb(var(--slate-800)); }
+.admin-schema-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.admin-schema-head .setting-input { max-width: 14rem; }
+.admin-schema-actions { display: inline-flex; gap: 0.25rem; margin-left: auto; }
+.admin-schema-icon { padding: 0.25rem 0.5rem; }
+.admin-schema-langs { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.admin-schema-langs .setting-input { flex: 1 1 10rem; min-width: 0; }
+.admin-schema-extras { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; font-size: 0.8125rem; color: rgb(var(--slate-200)); }
+.admin-schema-options { display: flex; flex-direction: column; gap: 0.375rem; padding-left: 0.75rem; border-left: 2px solid rgb(var(--slate-800)); }
+.admin-schema-option { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+.admin-schema-option > .setting-input { max-width: 10rem; }
+.admin-schema-preview-row { display: flex; flex-direction: column; gap: 0.25rem; }
+.admin-schema-preview-chips { font-size: 0.8125rem; color: rgb(var(--slate-300)); }

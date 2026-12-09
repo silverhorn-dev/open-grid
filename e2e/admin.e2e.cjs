@@ -86,6 +86,31 @@ async function main() {
         assert.equal((await (await page.request.get(`${BASE_URL}/api/config`)).json()).nudity.threshold, 0.7);
         assert.match(await page.textContent('#admin-restart-settings'), /SAFETY_KEY/);
 
+        // Profil-Schema (Board T42 P2): Feld mit Auswahl anlegen, speichern (IDs vom Router), live in /api/config, zuruecksetzen.
+        await page.click('[data-admin-tab="profile"]');
+        await page.waitForSelector('#admin-schema-editor .admin-schema-field');
+        await page.click('[data-admin-action="schema-add-field"]');
+        const field = page.locator('.admin-schema-field').last();
+        await field.locator('.admin-schema-head input').fill('smoker');
+        await field.locator('select').selectOption('select');
+        await field.locator('.admin-schema-langs').first().locator('input').nth(0).fill('Raucher');
+        await field.locator('.admin-schema-langs').first().locator('input').nth(1).fill('Smoker');
+        await field.locator('button', { hasText: 'Option hinzufügen' }).click();
+        await page.locator('.admin-schema-field').last().locator('.admin-schema-option input').first().fill('yes');
+        await page.locator('.admin-schema-field').last().locator('button', { hasText: 'Option hinzufügen' }).click();
+        await page.locator('.admin-schema-field').last().locator('.admin-schema-option').nth(1).locator('input').first().fill('no');
+        assert.match(await page.textContent('#admin-schema-preview'), /Raucher/);
+        await page.click('[data-admin-action="schema-save"]');
+        await page.waitForSelector('#admin-schema-reset:not(.hidden)');
+        const smoker = (await (await page.request.get(`${BASE_URL}/api/config`)).json()).profileSchemas.discovery.find(entry => entry.key === 'smoker');
+        assert.ok(smoker && Number.isInteger(smoker.id), 'saved with an id');
+        assert.deepEqual(smoker.options.map(option => option.value), ['yes', 'no']);
+        assert.equal(await page.locator('.admin-schema-field').last().locator('.admin-schema-head input').evaluate(input => input.readOnly), true, 'saved key is fixed');
+        await page.screenshot({ path: process.env.SCREENSHOT_DIR ? `${process.env.SCREENSHOT_DIR}/admin-schema.png` : '/tmp/admin-schema.png', fullPage: true });
+        await page.click('[data-admin-action="schema-reset"]');
+        await page.waitForSelector('#admin-schema-reset.hidden', { state: 'attached' });
+        assert.equal((await (await page.request.get(`${BASE_URL}/api/config`)).json()).profileSchemas.discovery.some(entry => entry.key === 'smoker'), false);
+
         // Sperren: Peer sperren, in der Liste sehen, aufheben.
         await page.click('[data-admin-tab="bans"]');
         await page.waitForSelector('#admin-ban-list li');

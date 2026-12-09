@@ -505,3 +505,59 @@ test('admin sticker packs: upload checked stickers, app lists and loads them, 18
     assert.equal((await app.inject({ method: 'DELETE', url: `/api/admin/stickers/${created.id}`, headers: H(cookie) })).json().ok, true);
     assert.deepEqual((await app.inject({ method: 'GET', url: '/api/stickers' })).json().packs, []);
 });
+
+// ----- Profil-Schema-Editor (Board T42 P2) -----
+test('admin profile schema: ids are kept or assigned and never reused, live for clients and the HTML, survives a restart', async () => {
+    const store = createStore(':memory:');
+    const build = () => buildApp({ store, buildVersion: 'test', buildTimestamp: 'x', appUrl: ORIGIN, adminSetupToken: SETUP });
+    let app = await build();
+    cleanup.push(async () => store.close());
+    const cookie = await setupPasskey(app, authenticator());
+
+    const listed = (await app.inject({ method: 'GET', url: '/api/admin/config', headers: { cookie } })).json().live.PROFILE_SCHEMAS;
+    assert.equal(listed.source, 'env');
+    assert.ok(listed.options.modes.includes('discovery'));
+    const env = listed.value;
+    const discovery = env.discovery;
+    const roleIndex = discovery.findIndex(field => field.key === 'role');
+
+    // Umsortiert (Rolle nach vorn), Label geaendert, ein neues Feld, eine neue Option.
+    const role = { ...discovery[roleIndex], label: { de: 'Rolle', en: 'Role' }, options: [...discovery[roleIndex].options, 'Flexible'] };
+    const changed = { ...env, discovery: [role, ...discovery.filter((_, index) => index !== roleIndex), { key: 'smoker', label: 'Raucher', type: 'select', options: ['Ja', 'Nein'] }] };
+    const saved = await put(app, 'PROFILE_SCHEMAS', changed, cookie);
+    assert.equal(saved.statusCode, 200, saved.body);
+    const value = saved.json().setting.value;
+    const savedRole = value.discovery.find(field => field.key === 'role');
+    assert.equal(savedRole.id, roleIndex + 1, 'existing field keeps its former position id');
+    assert.deepEqual(savedRole.options.map(option => option.id), [1, 2, 3, 4, 5], 'existing options keep theirs, the new one gets the next');
+    const smoker = value.discovery.find(field => field.key === 'smoker');
+    assert.equal(smoker.id, discovery.length + 1, 'new field: next id');
+    // Live fuer Clients und im HTML.
+    const live = (await appConfig(app)).profileSchemas.discovery;
+    assert.equal(live[0].key, 'role');
+    assert.ok(live.some(field => field.key === 'smoker'));
+    assert.match((await app.inject({ method: 'GET', url: '/' })).body, /"smoker"/);
+
+    // Feld entfernen und ein neues anlegen: die alte ID wird nicht wiederverwendet.
+    const withoutSmoker = { ...value, discovery: [...value.discovery.filter(field => field.key !== 'smoker'), { key: 'pets', label: 'Haustiere', type: 'string' }] };
+    const again = (await put(app, 'PROFILE_SCHEMAS', withoutSmoker, cookie)).json().setting.value;
+    assert.equal(again.discovery.find(field => field.key === 'pets').id, smoker.id + 1, 'removed ids are never reused');
+
+    // Ungueltig: ohne Anzeigename, doppelter Schluessel, unbekannter Typ, fehlender Modus.
+    const without = { ...again, discovery: again.discovery.filter(field => field.key !== 'displayName') };
+    assert.equal((await put(app, 'PROFILE_SCHEMAS', without, cookie)).statusCode, 400);
+    assert.equal((await put(app, 'PROFILE_SCHEMAS', { ...again, discovery: [...again.discovery, { key: 'pets', label: 'x' }] }, cookie)).statusCode, 400);
+    assert.equal((await put(app, 'PROFILE_SCHEMAS', { ...again, discovery: [...again.discovery, { key: 'x', label: 'x', type: 'video' }] }, cookie)).statusCode, 400);
+    const { chat, ...missingMode } = again;
+    assert.ok(chat);
+    assert.equal((await put(app, 'PROFILE_SCHEMAS', missingMode, cookie)).statusCode, 400);
+
+    // Neustart: Panel-Schema gilt weiter; Zuruecksetzen = Umgebung.
+    await app.close();
+    app = await build();
+    cleanup.push(async () => app.close());
+    assert.ok((await appConfig(app)).profileSchemas.discovery.some(field => field.key === 'pets'));
+    // Sitzung ueberlebt den Neustart (Datenbank).
+    assert.equal((await app.inject({ method: 'DELETE', url: '/api/admin/config/PROFILE_SCHEMAS', headers: H(cookie) })).statusCode, 200);
+    assert.equal((await appConfig(app)).profileSchemas.discovery.some(field => field.key === 'pets'), false);
+});

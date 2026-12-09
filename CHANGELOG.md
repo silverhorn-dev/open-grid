@@ -2,7 +2,10 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 401 · 2026-12-09
+## Build 402 · 2026-12-09
+- Admin-Panel: neuer Reiter „Profil“ zum Bearbeiten der Profilfelder je Modus (Felder anlegen, sortieren, entfernen, Anzeigenamen auf Deutsch und Englisch, Auswahl-Optionen, Pflichtfeld, Vorschau); Änderungen gelten sofort für alle, ohne Neustart
+
+## Build 401 · 2026-12-09 · `ee4792d`
 - „Nur zeigen für“ übersteht jetzt Änderungen am Profil-Schema des Betreibers (neue oder umsortierte Felder und Optionen); vorher wurden alle Regeln bei jeder Änderung wirkungslos. Optionen können übersetzte Anzeigenamen haben
 
 ## Build 399 · 2026-12-09 · `4b3ca7a`

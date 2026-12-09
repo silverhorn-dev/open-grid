@@ -164,6 +164,7 @@ async function refreshTab() {
     if (adminState.tab === 'reports') return refreshReports();
     if (adminState.tab === 'gifs') return refreshGifs();
     if (adminState.tab === 'stickers') return refreshStickers();
+    if (adminState.tab === 'profile') return refreshSchema();
     if (adminState.tab === 'queue') return refreshQueue();
 }
 
@@ -1007,6 +1008,323 @@ async function removeStickerPack(id) {
     await refreshStickers();
 }
 
+// ----- Profil-Schema (Board T42 P2) -----
+// Editor fuer PROFILE_SCHEMAS (Live-Einstellung): je Modus Felder anlegen, sortieren, loeschen; Label und Optionen
+// je Sprache. IDs vergibt der Router beim Speichern (server/profile-schema.js); bestehende Schluessel und
+// Optionswerte sind fest (gespeicherte Profile haengen daran). Waehrend ungespeicherter Aenderungen kein Neuladen.
+const SCHEMA_LANGS = ['de', 'en'];
+const SCHEMA_OPTION_TYPES = ['select', 'multiselect'];
+const SCHEMA_TYPE_LABELS = {
+    string: () => t('admin.schemaTypeString'),
+    number: () => t('admin.schemaTypeNumber'),
+    select: () => t('admin.schemaTypeSelect'),
+    multiselect: () => t('admin.schemaTypeMultiselect'),
+    description: () => t('admin.schemaTypeDescription'),
+    tag: () => t('admin.schemaTypeTag')
+};
+const SCHEMA_BOUND_LABELS = { min: () => t('admin.schemaMin'), max: () => t('admin.schemaMax') };
+
+const schemaClone = value => JSON.parse(JSON.stringify(value ?? null));
+
+async function refreshSchema() {
+    if (adminState.schemaDirty) return;
+    const { live } = await adminApi('config');
+    const setting = live.PROFILE_SCHEMAS;
+    if (!setting) return;
+    const value = schemaClone(setting.value) || {};
+    adminState.schema = {
+        modes: setting.options?.modes || Object.keys(value).filter(key => key !== '_ids'),
+        types: setting.options?.types || ['string'],
+        source: setting.source,
+        updatedAt: setting.updatedAt,
+        saved: schemaClone(value),
+        draft: value
+    };
+    if (!adminState.schema.modes.includes(adminState.schemaMode)) adminState.schemaMode = adminState.schema.modes[0];
+    renderSchemaEditor();
+}
+
+function markSchemaDirty() {
+    adminState.schemaDirty = true;
+    document.getElementById('admin-schema-status').textContent = t('admin.schemaUnsaved');
+    renderSchemaPreview();
+}
+
+// Text oder { de, en } -> Eingaben je Sprache.
+function schemaTextInputs(value, onChange, placeholder) {
+    const box = document.createElement('div');
+    box.className = 'admin-schema-langs';
+    const current = typeof value === 'string' ? { de: value, en: value } : { ...(value || {}) };
+    for (const lang of SCHEMA_LANGS) {
+        const input = document.createElement('input');
+        Object.assign(input, { type: 'text', maxLength: 200, value: current[lang] || '', className: 'setting-input', placeholder: `${placeholder} (${lang})` });
+        input.setAttribute('aria-label', `${placeholder} (${lang})`);
+        input.addEventListener('input', () => {
+            current[lang] = input.value;
+            const filled = Object.fromEntries(Object.entries(current).filter(([, text]) => text.trim()));
+            onChange(Object.keys(filled).length ? filled : '');
+            markSchemaDirty();
+        });
+        box.append(input);
+    }
+    return box;
+}
+
+function schemaButton(icon, label, onClick, { disabled = false } = {}) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn-secondary admin-schema-icon';
+    button.innerHTML = `<i class="fa-solid ${icon}"></i>`;
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.disabled = disabled;
+    button.addEventListener('click', onClick);
+    return button;
+}
+
+function moveItem(list, index, direction) {
+    const target = index + direction;
+    if (target < 0 || target >= list.length) return false;
+    [list[index], list[target]] = [list[target], list[index]];
+    return true;
+}
+
+function renderSchemaEditor() {
+    const schema = adminState.schema;
+    const root = document.getElementById('admin-schema-editor');
+    if (!schema || !root) return;
+    const modes = document.getElementById('admin-schema-modes');
+    modes.replaceChildren(...schema.modes.map(mode => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `admin-range-btn${mode === adminState.schemaMode ? ' is-active' : ''}`;
+        button.textContent = mode;
+        button.addEventListener('click', () => {
+            adminState.schemaMode = mode;
+            renderSchemaEditor();
+        });
+        return button;
+    }));
+    const source = document.getElementById('admin-schema-source');
+    source.textContent = schema.source === 'panel'
+        ? t('admin.sourcePanel', { time: new Date(schema.updatedAt).toLocaleString(i18nLocale()) })
+        : t('admin.sourceEnv');
+    document.getElementById('admin-schema-reset').classList.toggle('hidden', schema.source !== 'panel');
+    const fields = schema.draft[adminState.schemaMode] || [];
+    const savedKeys = new Set((schema.saved[adminState.schemaMode] || []).map(field => field.key));
+    root.replaceChildren(...fields.map((field, index) => schemaFieldCard(fields, field, index, savedKeys.has(field.key))));
+    document.getElementById('admin-schema-json').value = JSON.stringify(schema.draft, null, 2);
+    renderSchemaPreview();
+}
+
+function schemaFieldCard(fields, field, index, saved) {
+    const card = document.createElement('div');
+    card.className = 'setting-block admin-schema-field';
+    card.dataset.schemaKey = field.key;
+    const head = document.createElement('div');
+    head.className = 'admin-schema-head';
+    const key = document.createElement('input');
+    Object.assign(key, { type: 'text', value: field.key, maxLength: 40, className: 'setting-input font-mono', readOnly: saved });
+    key.setAttribute('aria-label', t('admin.schemaKey'));
+    key.title = saved ? t('admin.schemaKeyFixed') : t('admin.schemaKey');
+    key.addEventListener('input', () => {
+        field.key = key.value.trim();
+        card.dataset.schemaKey = field.key;
+        markSchemaDirty();
+    });
+    const type = document.createElement('select');
+    type.className = 'setting-select';
+    type.setAttribute('aria-label', t('admin.schemaType'));
+    for (const option of adminState.schema.types) {
+        const element = document.createElement('option');
+        element.value = option;
+        element.textContent = SCHEMA_TYPE_LABELS[option]?.() || option;
+        element.selected = (field.type || 'string') === option;
+        type.append(element);
+    }
+    type.addEventListener('change', () => {
+        field.type = type.value;
+        if (SCHEMA_OPTION_TYPES.includes(field.type) && !Array.isArray(field.options)) field.options = [];
+        if (!SCHEMA_OPTION_TYPES.includes(field.type)) delete field.options;
+        markSchemaDirty();
+        renderSchemaEditor();
+    });
+    const id = document.createElement('span');
+    id.className = 'admin-setting-key';
+    id.textContent = Number.isInteger(field.id) ? `ID ${field.id}` : t('admin.schemaNew');
+    const actions = document.createElement('span');
+    actions.className = 'admin-schema-actions';
+    actions.append(
+        schemaButton('fa-arrow-up', t('admin.schemaUp'), () => { if (moveItem(fields, index, -1)) { markSchemaDirty(); renderSchemaEditor(); } }, { disabled: index === 0 }),
+        schemaButton('fa-arrow-down', t('admin.schemaDown'), () => { if (moveItem(fields, index, 1)) { markSchemaDirty(); renderSchemaEditor(); } }, { disabled: index === fields.length - 1 }),
+        schemaButton('fa-trash', t('admin.schemaRemove'), () => {
+            if (saved && !window.confirm(t('admin.schemaRemoveConfirm', { key: field.key }))) return;
+            fields.splice(index, 1);
+            markSchemaDirty();
+            renderSchemaEditor();
+        }, { disabled: field.key === 'displayName' })
+    );
+    head.append(key, type, id, actions);
+    card.append(head, schemaTextInputs(field.label, value => { field.label = value; }, t('admin.schemaLabel')));
+
+    const extras = document.createElement('div');
+    extras.className = 'admin-schema-extras';
+    const required = document.createElement('label');
+    const box = document.createElement('input');
+    Object.assign(box, { type: 'checkbox', checked: field.required === true });
+    box.addEventListener('change', () => {
+        if (box.checked) field.required = true;
+        else delete field.required;
+        markSchemaDirty();
+    });
+    required.append(box, ` ${t('admin.schemaRequired')}`);
+    extras.append(required);
+    if ((field.type || 'string') === 'number') {
+        for (const bound of ['min', 'max']) {
+            const input = document.createElement('input');
+            Object.assign(input, { type: 'number', value: field[bound] ?? '', className: 'setting-input w-24', placeholder: SCHEMA_BOUND_LABELS[bound]() });
+            input.setAttribute('aria-label', SCHEMA_BOUND_LABELS[bound]());
+            input.addEventListener('input', () => {
+                if (input.value.trim() === '') delete field[bound];
+                else field[bound] = Number(input.value);
+                markSchemaDirty();
+            });
+            extras.append(input);
+        }
+    }
+    card.append(extras);
+    if (SCHEMA_OPTION_TYPES.includes(field.type)) card.append(schemaOptionsEditor(field, saved));
+    return card;
+}
+
+function schemaOptionsEditor(field, saved) {
+    const box = document.createElement('div');
+    box.className = 'admin-schema-options';
+    const title = document.createElement('span');
+    title.className = 'setting-desc';
+    title.textContent = t('admin.schemaOptions');
+    box.append(title);
+    // Optionen als Objekte bearbeiten ({ id, value, label }); Text-Optionen werden dabei umgewandelt.
+    field.options = (field.options || []).map(option => (option && typeof option === 'object' ? option : { value: String(option) }));
+    const savedValues = new Set();
+    if (saved) {
+        const before = (adminState.schema.saved[adminState.schemaMode] || []).find(entry => entry.key === field.key);
+        (before?.options || []).forEach(option => savedValues.add(String(option && typeof option === 'object' ? option.value : option)));
+    }
+    field.options.forEach((option, index) => {
+        const row = document.createElement('div');
+        row.className = 'admin-schema-option';
+        const value = document.createElement('input');
+        Object.assign(value, { type: 'text', value: option.value ?? '', maxLength: 200, className: 'setting-input font-mono', readOnly: savedValues.has(option.value) });
+        value.setAttribute('aria-label', t('admin.schemaOptionValue'));
+        value.placeholder = t('admin.schemaOptionValue');
+        value.addEventListener('input', () => {
+            option.value = value.value;
+            markSchemaDirty();
+        });
+        row.append(value, schemaTextInputs(option.label, text => {
+            if (text) option.label = text;
+            else delete option.label;
+        }, t('admin.schemaOptionLabel')));
+        row.append(
+            schemaButton('fa-arrow-up', t('admin.schemaUp'), () => { if (moveItem(field.options, index, -1)) { markSchemaDirty(); renderSchemaEditor(); } }, { disabled: index === 0 }),
+            schemaButton('fa-trash', t('admin.schemaRemove'), () => {
+                field.options.splice(index, 1);
+                markSchemaDirty();
+                renderSchemaEditor();
+            })
+        );
+        box.append(row);
+    });
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'btn-secondary';
+    add.textContent = t('admin.schemaAddOption');
+    add.addEventListener('click', () => {
+        field.options.push({ value: '' });
+        markSchemaDirty();
+        renderSchemaEditor();
+    });
+    box.append(add);
+    return box;
+}
+
+function addSchemaField() {
+    const fields = adminState.schema?.draft[adminState.schemaMode];
+    if (!fields) return;
+    let number = fields.length + 1;
+    while (fields.some(field => field.key === `field${number}`)) number += 1;
+    fields.push({ key: `field${number}`, label: { de: '', en: '' }, type: 'string' });
+    markSchemaDirty();
+    renderSchemaEditor();
+    document.querySelector(`[data-schema-key="field${number}"] input`)?.focus();
+}
+
+// Vorschau: so sieht das Formular in der App aus (nur Anzeige).
+function renderSchemaPreview() {
+    const preview = document.getElementById('admin-schema-preview');
+    const fields = adminState.schema?.draft[adminState.schemaMode];
+    if (!preview || !fields) return;
+    preview.replaceChildren(...fields.map(field => {
+        const row = document.createElement('label');
+        row.className = 'admin-schema-preview-row';
+        const label = document.createElement('span');
+        label.className = 'setting-title';
+        label.textContent = `${localizedText(field.label) || field.key}${field.required ? ' *' : ''}`;
+        let control;
+        if (SCHEMA_OPTION_TYPES.includes(field.type)) {
+            control = document.createElement('span');
+            control.className = 'admin-schema-preview-chips';
+            control.textContent = (field.options || []).map(option => localizedText(option?.label) || (option && typeof option === 'object' ? option.value : option)).join(' · ') || '–';
+        } else {
+            control = document.createElement(field.type === 'description' ? 'textarea' : 'input');
+            control.className = 'setting-input w-full';
+            control.disabled = true;
+            if (field.type === 'number') control.placeholder = [field.min, field.max].filter(value => value !== undefined).join(' – ');
+        }
+        row.append(label, control);
+        return row;
+    }));
+}
+
+async function saveSchema(method) {
+    const status = document.getElementById('admin-schema-status');
+    const error = document.getElementById('admin-schema-error');
+    error.classList.add('hidden');
+    if (method === 'DELETE' && !window.confirm(t('admin.schemaResetConfirm'))) return;
+    try {
+        const { setting } = await adminApi('config/PROFILE_SCHEMAS', { method, body: method === 'PUT' ? { value: adminState.schema.draft } : undefined });
+        adminState.schemaDirty = false;
+        status.textContent = t('admin.schemaSaved');
+        if (setting) await refreshSchema();
+    } catch (problem) {
+        error.textContent = t('admin.settingRejected', { reason: problem.message });
+        error.classList.remove('hidden');
+    }
+}
+
+function discardSchema() {
+    adminState.schemaDirty = false;
+    document.getElementById('admin-schema-status').textContent = '';
+    refreshSchema().catch(handlePanelError);
+}
+
+// Fortgeschritten: das ganze Schema als JSON uebernehmen.
+function applySchemaJson() {
+    const error = document.getElementById('admin-schema-error');
+    try {
+        const value = JSON.parse(document.getElementById('admin-schema-json').value);
+        if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('JSON object expected');
+        adminState.schema.draft = value;
+        error.classList.add('hidden');
+        markSchemaDirty();
+        renderSchemaEditor();
+    } catch (problem) {
+        error.textContent = t('admin.settingRejected', { reason: problem.message });
+        error.classList.remove('hidden');
+    }
+}
+
 // ----- Ereignisse (keine Inline-Handler, CSP) -----
 document.addEventListener('click', event => {
     const target = event.target.closest('[data-admin-action], [data-admin-tab], [data-admin-range], [data-admin-report-status], [data-admin-gif-status]');
@@ -1039,6 +1357,11 @@ document.addEventListener('click', event => {
     else if (action === 'resolve-report') resolveReport(target.dataset.reportId, target.dataset.reportAction);
     else if (action === 'lift-ban') liftBan(target.dataset.banKind, target.dataset.banValue);
     else if (action === 'gif') updateGif(target.dataset.gifId, target.dataset.gifAction);
+    else if (action === 'schema-add-field') addSchemaField();
+    else if (action === 'schema-save') saveSchema('PUT');
+    else if (action === 'schema-reset') saveSchema('DELETE');
+    else if (action === 'schema-discard') discardSchema();
+    else if (action === 'schema-json') applySchemaJson();
     else if (action === 'add-sticker-pack') addStickerPack().catch(error => window.alert(error.message));
     else if (action === 'remove-sticker-pack') removeStickerPack(target.dataset.packId).catch(error => window.alert(error.message));
 });

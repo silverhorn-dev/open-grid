@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { assignSchemaIds, validateProfileSchema, validateProfileSchemas } from '../server/profile-schema.js';
+
+const base = [
+    { key: 'displayName', label: 'Name', type: 'string' },
+    { key: 'role', label: 'Rolle', type: 'select', options: ['A', 'B'] }
+];
+
+test('profile schema ids: implicit position ids are kept, new ones go above the high-water mark', () => {
+    const first = assignSchemaIds({ discovery: [base[1], base[0], { key: 'x', label: 'X' }] }, { discovery: base });
+    assert.deepEqual(first.discovery.map(field => field.id), [2, 1, 3]);
+    assert.deepEqual(first.discovery[0].options.map(option => [option.id, option.value]), [[1, 'A'], [2, 'B']]);
+    // x wieder entfernt, y neu: bekommt 4, nicht 3.
+    const second = assignSchemaIds({ discovery: [first.discovery[1], { ...first.discovery[0], options: [{ id: 2, value: 'B' }, { value: 'C' }] }, { key: 'y', label: 'Y' }] },
+        { discovery: first.discovery }, first._ids);
+    assert.equal(second.discovery[2].id, 4);
+    assert.deepEqual(second.discovery[1].options.map(option => option.id), [2, 3], 'option A (1) removed, C gets 3');
+    const { schemas } = validateProfileSchemas(second, ['discovery']);
+    assert.equal(schemas.discovery.length, 3);
+});
+
+test('profile schema ids: full id space falls back to the smallest free id', () => {
+    const options = Array.from({ length: 31 }, (_, index) => ({ id: index + 2, value: `o${index + 2}` }));
+    const result = assignSchemaIds({ d: [base[0], { key: 'many', label: 'M', type: 'select', options: [...options, { value: 'new' }] }] },
+        {}, { d: { field: 2, options: { many: 32 } } });
+    assert.equal(result.d[1].options.at(-1).id, 1);
+});
+
+test('profile schema validation rejects broken schemas', () => {
+    assert.throws(() => validateProfileSchema([{ key: 'a', label: 'A' }]), /displayName/);
+    assert.throws(() => validateProfileSchema([...base, { key: 'role', label: 'R' }]), /twice/);
+    assert.throws(() => validateProfileSchema([...base, { key: 'bad key', label: 'R' }]), /key/);
+    assert.throws(() => validateProfileSchema([...base, { key: 's', label: 'S', type: 'select', options: [] }]), /options/);
+    assert.throws(() => validateProfileSchema([...base, { key: 'n', label: 'N', type: 'number', min: 5, max: 1 }]), /min/);
+    assert.throws(() => validateProfileSchema([{ ...base[0], id: 2 }, base[1]]), /used twice/);
+    assert.throws(() => validateProfileSchemas({ discovery: base }, ['discovery', 'chat']), /Missing/);
+    assert.throws(() => validateProfileSchemas({ discovery: base, other: base }, ['discovery']), /Unknown/);
+});

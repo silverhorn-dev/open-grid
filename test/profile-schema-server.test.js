@@ -51,3 +51,15 @@ test('profile schema validation: new types and options (Board T42 P3)', () => {
     assert.throws(() => validateProfileSchema([...base, { key: 'h', label: 'H', maxLength: 0 }]), /maxLength/);
     assert.throws(() => validateProfileSchema([...base, { key: 'h', label: 'H', hint: { de: 3 } }]), /hint/);
 });
+
+test('profile schema validation: conditions (Board T42 P5)', () => {
+    const schema = extra => [...base, { key: 'smoker', label: 'S', type: 'boolean' }, ...extra];
+    assert.ok(validateProfileSchema(schema([{ key: 'often', label: 'O', showIf: { field: 'smoker', equals: true } }, { key: 'pos', label: 'P', showIf: { field: 'role', in: ['A'] } }])));
+    assert.throws(() => validateProfileSchema(schema([{ key: 'x', label: 'X', showIf: { field: 'nope', in: ['A'] } }])), /unknown field/);
+    assert.throws(() => validateProfileSchema(schema([{ key: 'x', label: 'X', showIf: { field: 'role', in: ['C'] } }])), /not an option/);
+    assert.throws(() => validateProfileSchema(schema([{ key: 'x', label: 'X', showIf: { field: 'smoker', in: ['A'] } }])), /equals/);
+    assert.throws(() => validateProfileSchema(schema([{ key: 'x', label: 'X', showIf: { field: 'displayName', in: ['A'] } }])), /only choices/);
+    assert.throws(() => validateProfileSchema([...base,
+        { key: 'a', label: 'A', type: 'select', options: ['1'], showIf: { field: 'b', in: ['1'] } },
+        { key: 'b', label: 'B', type: 'select', options: ['1'], showIf: { field: 'a', in: ['1'] } }]), /loop/);
+});

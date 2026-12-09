@@ -244,3 +244,27 @@ test('per-field visibility: schema default and own choice, never looser; dates l
     assert.equal(plain(context.buildProfilePayloadFor('match')).fields.phone, undefined);
     assert.equal(context.fieldVisibilityOf({ key: 'displayName', visibility: 'friends' }), 'all', 'the name is always visible');
 });
+
+// Board T42 P5: bedingte Felder gehen nur raus und sind nur Pflicht, wenn die Bedingung passt (auch verkettet).
+test('conditional fields: hidden ones are neither required nor sent', () => {
+    const context = loadMatching();
+    context.PROFILE_SCHEMA = [
+        { key: 'displayName' },
+        { key: 'smoker', type: 'boolean' },
+        { key: 'howOften', type: 'select', options: ['rarely', 'daily'], showIf: { field: 'smoker', equals: true }, required: true },
+        { key: 'brand', type: 'string', showIf: { field: 'howOften', in: ['daily'] } }
+    ];
+    Object.assign(context.state.myProfile.fields, { smoker: false, howOften: 'daily', brand: 'X' });
+    const schema = context.PROFILE_SCHEMA;
+    assert.equal(context.firstMissingRequired(schema, { smoker: false }), null, 'hidden: not required');
+    assert.equal(context.firstMissingRequired(schema, { smoker: true }).key, 'howOften');
+    let fields = plain(context.buildProfilePayloadFor('stranger')).fields;
+    assert.equal(fields.howOften, undefined, 'hidden values stay on the device');
+    assert.equal(fields.brand, undefined, 'chained condition');
+    context.state.myProfile.fields.smoker = true;
+    fields = plain(context.buildProfilePayloadFor('stranger')).fields;
+    assert.equal(fields.howOften, 'daily');
+    assert.equal(fields.brand, 'X');
+    context.state.myProfile.fields.howOften = 'rarely';
+    assert.equal(plain(context.buildProfilePayloadFor('stranger')).fields.brand, undefined);
+});

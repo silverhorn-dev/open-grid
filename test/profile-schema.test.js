@@ -62,7 +62,7 @@ test('option objects are normalized: values stay a plain list, ids and labels ke
 });
 
 // Board T42 P3: neue Typen, Anzeige und was nach aussen geht.
-test('new field types: date goes out as age only, values are formatted per type, required check', () => {
+test('new field types: values are formatted per type, conditions are checked', () => {
     const client = loadClientConfig();
     const schema = client.validateProfileSchema([
         { key: 'displayName', label: 'Name' },
@@ -82,7 +82,7 @@ test('new field types: date goes out as age only, values are formatted per type,
     assert.equal(client.formatProfileValue(field('seeking'), '25-40'), '25–40');
     assert.equal(client.formatProfileValue(field('smoker'), true), client.t('profile.yes'));
     assert.match(client.formatProfileValue(field('height'), 180), /180 cm/);
-    assert.equal(client.firstMissingRequired(schema, { displayName: 'A' }).key, 'birthday');
-    assert.equal(client.firstMissingRequired(schema, { birthday: '2000-01-01' }), null);
+    assert.throws(() => client.validateProfileSchema([{ key: 'displayName', label: 'N' }, { key: 'x', label: 'X', showIf: { field: 'x', in: ['a'] } }]), /showIf/);
+    assert.throws(() => client.validateProfileSchema([{ key: 'displayName', label: 'N' }, { key: 'x', label: 'X', showIf: { field: 'y', equals: 'yes' } }]), /showIf/);
     assert.throws(() => client.validateProfileSchema([{ key: 'displayName', label: 'N' }, { key: 'x', label: 'X', visibility: 'secret' }]), /visibility/);
 });

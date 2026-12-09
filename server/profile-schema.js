@@ -86,7 +86,39 @@ export function validateProfileSchema(schema, mode = 'schema') {
         }
     });
     if (!keys.has('displayName')) throw new Error(`${mode}: the field displayName is required`);
+    validateConditions(schema, mode);
     return schema;
+}
+
+// Bedingte Felder (P5): showIf { field, in: [Optionswerte] } fuer Auswahlen, { field, equals: true|false }
+// fuer Ja/Nein; das Bezugsfeld muss im selben Schema stehen, keine Kreise.
+function validateConditions(schema, mode) {
+    const byKey = new Map(schema.map(field => [field.key, field]));
+    for (const field of schema) {
+        const condition = field.showIf;
+        if (condition === undefined) continue;
+        const where = `${mode}.${field.key}: showIf`;
+        if (!condition || typeof condition !== 'object' || Array.isArray(condition)) throw new Error(`${where} must be an object`);
+        if (field.key === 'displayName') throw new Error(`${where}: displayName is always shown`);
+        const parent = byKey.get(condition.field);
+        if (!parent || parent === field) throw new Error(`${where} names an unknown field`);
+        const parentType = parent.type || 'string';
+        if (parentType === 'boolean') {
+            if (typeof condition.equals !== 'boolean' || 'in' in condition) throw new Error(`${where} needs equals: true or false`);
+        } else if (['select', 'multiselect'].includes(parentType)) {
+            const values = new Set((parent.options || []).map(optionValueOf));
+            if (!Array.isArray(condition.in) || !condition.in.length || 'equals' in condition) throw new Error(`${where} needs in: [values]`);
+            for (const value of condition.in) if (!values.has(String(value))) throw new Error(`${where}: ${value} is not an option of ${parent.key}`);
+        } else {
+            throw new Error(`${where}: only choices and yes/no can be conditions`);
+        }
+        // Kreise (a -> b -> a) ausschliessen.
+        const seen = new Set([field.key]);
+        for (let current = parent; current?.showIf; current = byKey.get(current.showIf.field)) {
+            if (seen.has(current.key)) throw new Error(`${where} forms a loop`);
+            seen.add(current.key);
+        }
+    }
 }
 
 // { mode: schema } fuer die erlaubten Modi pruefen; `_ids` (Hochwasser) wird abgetrennt.

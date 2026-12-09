@@ -487,6 +487,9 @@ function validateProfileSchema(schema) {
         if (field.id !== undefined && !(Number.isInteger(field.id) && field.id >= 1 && field.id <= 127)) {
             throw new Error(`Field "${field.key}" has an invalid id.`);
         }
+        if (field.showIf !== undefined && !validShowIf(field.showIf, field.key)) {
+            throw new Error(`Field "${field.key}" has an invalid showIf.`);
+        }
         if (field.visibility !== undefined && !['all', 'matches', 'friends'].includes(field.visibility)) {
             throw new Error(`Field "${field.key}" has an invalid visibility.`);
         }
@@ -573,9 +576,11 @@ function profileValueEmpty(value) {
     return value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
 }
 
-// Erstes Pflichtfeld ohne Wert (Ja/Nein gilt immer als beantwortet, sobald es gesetzt wurde).
-function firstMissingRequired(schema, fields = {}) {
-    return (schema || []).find(field => field.required && profileValueEmpty(fields[field.key])) || null;
+// Bedingung (Board T42 P5): { field, in: [Werte] } fuer Auswahlen, { field, equals: true|false } fuer Ja/Nein.
+function validShowIf(showIf, ownKey) {
+    if (!showIf || typeof showIf !== 'object' || typeof showIf.field !== 'string' || showIf.field === ownKey) return false;
+    if ('equals' in showIf) return typeof showIf.equals === 'boolean' && !('in' in showIf);
+    return Array.isArray(showIf.in) && showIf.in.length > 0 && showIf.in.every(value => typeof value === 'string');
 }
 
 // Anzeige einer Option (Label je Sprache aus dem Schema, sonst der Wert selbst).

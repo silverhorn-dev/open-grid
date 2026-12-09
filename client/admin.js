@@ -1278,8 +1278,75 @@ function schemaFieldCard(fields, field, index, saved) {
         }, label()));
     }
     card.append(more);
+    if (field.key !== 'displayName') card.append(schemaConditionEditor(fields, field));
     if (SCHEMA_OPTION_TYPES.includes(field.type)) card.append(schemaOptionsEditor(field, saved));
     return card;
+}
+
+// Bedingung (Board T42 P5): Feld nur zeigen, wenn eine Auswahl bestimmte Werte hat bzw. Ja/Nein passt.
+const schemaOptionValue = option => String(option && typeof option === 'object' ? option.value : option);
+
+function schemaConditionEditor(fields, field) {
+    const box = document.createElement('div');
+    box.className = 'admin-schema-condition';
+    const parents = fields.filter(entry => entry !== field && ['select', 'multiselect', 'boolean'].includes(entry.type));
+    const parentSelect = document.createElement('select');
+    parentSelect.className = 'setting-select';
+    parentSelect.setAttribute('aria-label', t('admin.schemaShowIf'));
+    for (const [value, label] of [['', t('admin.schemaShowAlways')], ...parents.map(entry => [entry.key, t('admin.schemaShowIfField', { label: localizedText(entry.label) || entry.key })])]) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = label;
+        option.selected = (field.showIf?.field || '') === value;
+        parentSelect.append(option);
+    }
+    parentSelect.addEventListener('change', () => {
+        const parent = parents.find(entry => entry.key === parentSelect.value);
+        if (!parent) delete field.showIf;
+        else field.showIf = parent.type === 'boolean' ? { field: parent.key, equals: true } : { field: parent.key, in: [] };
+        markSchemaDirty();
+        renderSchemaEditor();
+    });
+    box.append(parentSelect);
+    const parent = parents.find(entry => entry.key === field.showIf?.field);
+    if (parent?.type === 'boolean') {
+        const equals = document.createElement('select');
+        equals.className = 'setting-select';
+        equals.setAttribute('aria-label', t('admin.schemaShowIfValue'));
+        for (const [value, label] of [['true', t('admin.schemaYes')], ['false', t('admin.schemaNo')]]) {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = label;
+            option.selected = String(field.showIf.equals) === value;
+            equals.append(option);
+        }
+        equals.addEventListener('change', () => {
+            field.showIf = { field: parent.key, equals: equals.value === 'true' };
+            markSchemaDirty();
+        });
+        box.append(equals);
+    } else if (parent) {
+        const values = document.createElement('span');
+        values.className = 'admin-checkboxes';
+        const chosen = new Set(field.showIf.in || []);
+        for (const option of parent.options || []) {
+            const value = schemaOptionValue(option);
+            if (!value) continue;
+            const label = document.createElement('label');
+            const check = document.createElement('input');
+            Object.assign(check, { type: 'checkbox', value, checked: chosen.has(value) });
+            check.addEventListener('change', () => {
+                if (check.checked) chosen.add(value);
+                else chosen.delete(value);
+                field.showIf = { field: parent.key, in: [...chosen] };
+                markSchemaDirty();
+            });
+            label.append(check, ` ${localizedText(option?.label) || value}`);
+            values.append(label);
+        }
+        box.append(values);
+    }
+    return box;
 }
 
 function schemaOptionsEditor(field, saved) {
@@ -1363,6 +1430,7 @@ function renderSchemaPreview() {
         const label = document.createElement('span');
         label.className = 'setting-title';
         label.textContent = `${localizedText(field.label) || field.key}${field.required ? ' *' : ''}`;
+        if (field.showIf?.field) label.textContent += ` (${t('admin.schemaShowIfField', { label: field.showIf.field })})`;
         let control;
         if (SCHEMA_OPTION_TYPES.includes(field.type)) {
             control = document.createElement('span');

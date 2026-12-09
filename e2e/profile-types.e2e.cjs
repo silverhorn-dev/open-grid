@@ -37,7 +37,8 @@ async function main() {
                 { key: 'seeking', label: 'Sucht Alter', type: 'range', min: 18, max: 99, hint: { de: 'Von–bis in Jahren', en: 'From–to in years' } },
                 { key: 'birthday', label: 'Geburtstag', type: 'date', min: 18, required: true },
                 { key: 'height', label: 'Größe', type: 'measure', unit: 'cm', min: 100, max: 250, placeholder: '180' },
-                { key: 'phone', label: 'Telefon', type: 'string', visibility: 'friends' }
+                { key: 'phone', label: 'Telefon', type: 'string', visibility: 'friends' },
+                { key: 'howOften', label: 'Wie oft', type: 'select', options: ['selten', 'täglich'], showIf: { field: 'smoker', equals: true } }
             ]);
             for (const mode of Object.keys(PROFILE_SCHEMAS)) PROFILE_SCHEMAS[mode] = schema;
             PROFILE_SCHEMA = schema;
@@ -103,6 +104,19 @@ async function main() {
         assert.equal(toStranger.phone, undefined, 'schema: friends only');
         assert.equal(toStranger.smoker, false);
         assert.equal(await page.evaluate(() => state.myProfile.fieldVisibility.height), 'matches');
+
+        // Bedingte Felder (Board T42 P5): "Wie oft" nur bei Raucher = Ja; ausgeblendet geht es nicht raus.
+        assert.equal(await form.locator('[data-profile-key="howOften"]').count(), 0, 'hidden while smoker = no');
+        await form.locator('[data-profile-field="smoker"]').selectOption('true');
+        await form.locator('[data-profile-key="howOften"] select:not([data-field-visibility])').selectOption('täglich');
+        await page.click('#profile-save-btn');
+        await waitFor(page, () => document.getElementById('profile-save-bar').classList.contains('hidden'));
+        assert.equal(await page.evaluate(() => buildProfilePayloadFor('stranger-peer').fields.howOften), 'täglich');
+        await form.locator('[data-profile-field="smoker"]').selectOption('false');
+        assert.equal(await form.locator('[data-profile-key="howOften"]').count(), 0, 'hidden again');
+        await page.click('#profile-save-btn');
+        await waitFor(page, () => document.getElementById('profile-save-bar').classList.contains('hidden'));
+        assert.equal(await page.evaluate(() => buildProfilePayloadFor('stranger-peer').fields.howOften), undefined, 'hidden values are not sent');
 
         assert.deepEqual(pageErrors, [], `no uncaught page errors: ${pageErrors.join(' | ')}`);
         console.log('E2E OK (profile field types)');

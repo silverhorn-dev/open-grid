@@ -630,6 +630,19 @@ der Profilantwort durch (`outgoingFields` in `client/app/matching.js`):
 - Dasselbe gilt fuer das mitgeschickte Entdecken-Profil (Match + Freund), dort
   auch Datum -> Alter.
 
+**Bedingte Felder (T42 P5)**: `showIf` zeigt ein Feld nur, wenn ein anderes
+Feld passt:
+- `{ field, in: [Optionswerte] }` bei Auswahl/Mehrfachauswahl (eine
+  Uebereinstimmung reicht).
+- `{ field, equals: true|false }` bei Ja/Nein.
+- Verkettung ist erlaubt (das Bezugsfeld muss selbst gelten), Kreise nicht.
+- Der Router prueft beim Speichern: Bezugsfeld im selben Schema, Werte sind
+  Optionen.
+
+Ein ausgeblendetes Feld zeigt das Formular nicht. Es zaehlt nicht als Pflicht
+und geht nicht raus (`fieldConditionMet` in `outgoingFields`). Der Wert bleibt
+lokal, falls die Bedingung spaeter wieder passt.
+
 **Profil-Handshake**: Steht nach dem ersten `KEY_HELLO` noch kein Profil des
 Peers im Cache (neuer Kontakt per Einladung oder erste Nachricht), fragt der
 Client es sofort per `PROFILE_REQUEST` an; Chatliste und Kontaktleiste

@@ -92,7 +92,7 @@ async function main() {
         await page.click('[data-admin-action="schema-add-field"]');
         const field = page.locator('.admin-schema-field').last();
         await field.locator('.admin-schema-head input').fill('smoker');
-        await field.locator('select').selectOption('select');
+        await field.locator('.admin-schema-head select').selectOption('select');
         await field.locator('.admin-schema-langs').first().locator('input').nth(0).fill('Raucher');
         await field.locator('.admin-schema-langs').first().locator('input').nth(1).fill('Smoker');
         await field.locator('button', { hasText: 'Option hinzufügen' }).click();

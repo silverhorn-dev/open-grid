@@ -257,7 +257,20 @@ function renderProfileForm(containerId = 'dynamic-profile-form') {
     }
 
     const inputClass = 'w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-base md:text-sm text-slate-100 focus:outline-hidden focus:border-brand-500';
+    // Bedingte Felder (Board T42 P5): aendert sich ein Feld, von dem andere abhaengen, neu zeichnen.
+    const parents = new Set(schema.map(field => field.showIf?.field).filter(Boolean));
+    const afterChange = key => {
+        if (parents.has(key)) renderProfileForm(containerId);
+    };
+    // Ein Listener je Container (wird bei jedem Zeichnen ersetzt, nicht gestapelt).
+    if (container.profileChangeHandler) container.removeEventListener('change', container.profileChangeHandler);
+    container.profileChangeHandler = event => {
+        const key = event.target.closest?.('[data-profile-key]')?.dataset.profileKey;
+        if (key) afterChange(key);
+    };
+    container.addEventListener('change', container.profileChangeHandler);
     schema.forEach(field => {
+        if (!fieldConditionMet(field, part.fields, schema)) return;
         // Abschnitt-Ueberschrift (Schema-Option `section`) ueber die ganze Breite.
         if (field.section) {
             const heading = document.createElement('h4');
@@ -266,6 +279,7 @@ function renderProfileForm(containerId = 'dynamic-profile-form') {
             container.appendChild(heading);
         }
         const wrapper = document.createElement('div');
+        wrapper.dataset.profileKey = field.key;
         // Freitextfelder ("Ueber mich") nehmen die ganze Breite ein.
         wrapper.className = field.type === 'description' ? 'space-y-1 md:col-span-2' : 'space-y-1';
 
@@ -310,6 +324,7 @@ function renderProfileForm(containerId = 'dynamic-profile-form') {
                     chip.classList.toggle('is-active', selected.has(optionValue));
                     chip.setAttribute('aria-pressed', String(selected.has(optionValue)));
                     part.fields[field.key] = field.options.filter(value => selected.has(value));
+                    afterChange(field.key);
                 };
                 chips.appendChild(chip);
             });

@@ -511,7 +511,7 @@ function outgoingFields(fields = {}, schema = [], rank = 0) {
     let elevated = false;
     for (const [key, value] of Object.entries(fields || {})) {
         const field = byKey.get(key) || (key === 'displayName' ? { key } : null);
-        if (!field) continue;
+        if (!field || !fieldConditionMet(field, fields, schema)) continue;
         const level = fieldVisibilityRank(fieldVisibilityOf(field));
         if (level > rank) continue;
         const outgoing = outgoingFieldValue(field, value);
@@ -520,6 +520,27 @@ function outgoingFields(fields = {}, schema = [], rank = 0) {
         result[key] = outgoing;
     }
     return { fields: result, elevated };
+}
+
+// ----- Bedingte Felder (Board T42 P5) -----
+// Ein Feld mit `showIf` gilt nur, wenn das genannte Feld passt (und selbst gilt). Sonst blendet das Formular
+// es aus, es zaehlt nicht als Pflicht und geht nicht raus (der Wert bleibt lokal, falls es wieder gilt).
+function fieldConditionMet(field, fields = {}, schema = [], depth = 0) {
+    const condition = field?.showIf;
+    if (!condition) return true;
+    if (depth > 8) return false;
+    const parent = (schema || []).find(entry => entry.key === condition.field);
+    if (!parent || !fieldConditionMet(parent, fields, schema, depth + 1)) return false;
+    const value = fields?.[condition.field];
+    if ('equals' in condition) return value === condition.equals;
+    const have = Array.isArray(value) ? value : value === undefined || value === null || value === '' ? [] : [String(value)];
+    return have.some(item => condition.in.includes(item));
+}
+
+// Erstes Pflichtfeld ohne Wert; ausgeblendete (bedingte) Felder zaehlen nicht.
+function firstMissingRequired(schema, fields = {}) {
+    const empty = value => value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
+    return (schema || []).find(field => field.required && fieldConditionMet(field, fields, schema) && empty(fields[field.key])) || null;
 }
 
 function setFieldVisibility(fieldKey, level) {

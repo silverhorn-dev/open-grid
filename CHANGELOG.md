@@ -2,7 +2,11 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 406 · 2026-12-09
+## Build 407 · 2026-12-09
+- Dating-Profil deutlich ausgebaut, in Abschnitten: Pronomen, Geschlecht, gesuchtes Alter, Treffen, Ziele, Kinder, Kommunikationsstil, NSFW-Bilder, Safer Sex & Gesundheit (HIV-Status, letzter Test, Impfungen; standardmäßig nur für Matches sichtbar), Lifestyle (Rauchen, Alkohol, Sprachen, Haustiere), Hobbys & Interessen, Musik, Filme/Serien/Anime, Sport
+- Größe und Gewicht werden auf Englisch in ft/in und lb angezeigt; bestehende Angaben bleiben erhalten
+
+## Build 406 · 2026-12-09 · `7392513`
 - Admin-Panel: Profilfelder lassen sich als gemeinsame Basis pflegen; Modi erben sie, blenden einzelne Felder aus und ergänzen eigene
 
 ## Build 405 · 2026-12-09 · `29a3657`

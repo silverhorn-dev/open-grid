@@ -45,6 +45,7 @@ import { applyAudienceMinimum, parseAudienceMinimum } from './audience.js';
 import { MAX_THRESHOLD, MIN_THRESHOLD, nudityPublicConfig as describeNudityModels, parseNudityConfig, parseNudityThreshold, registerNudityModelRoutes } from './nudity-model.js';
 import { findCutoutModel, registerCutoutAssets, registerStickerRoutes } from './stickers.js';
 import { parseSttModel, registerSttRoutes } from './stt-model.js';
+import { defaultDatingSchema } from './default-profile-schema.js';
 import { PROFILE_FIELD_TYPES, assignSchemaIds, resolveProfileSchemas, usesInheritance, validateProfileSchemas } from './profile-schema.js';
 import { createVerifyRunner, findVerifyModels, inProcessRunner, loadBadgeKey, parseVerifyDays, parseVerifyEnabled, parseVerifySettings, parseVerifyThreshold, registerDetectorAssets, registerVerifyRoutes } from './verify.js';
 
@@ -292,18 +293,8 @@ export function renderFeatureBlocks(html, enabled) {
         (_match, name, body) => (enabled.has(name) ? body : ''));
 }
 
-const defaultSchema = [
-    { key: 'displayName', label: { de: 'Anzeigename', en: 'Display name' }, type: 'string', required: true, default: 'Alex' },
-    { key: 'age', label: { de: 'Alter', en: 'Age' }, type: 'number', min: 18, max: 99, default: 26 },
-    { key: 'role', label: { de: 'Position / Rolle', en: 'Position / Role' }, type: 'select', options: ['Top', 'Bottom', 'Versatile', 'Side'], default: 'Versatile' },
-    { key: 'height', label: { de: 'Größe (cm)', en: 'Height (cm)' }, type: 'number', min: 120, max: 230 },
-    { key: 'weight', label: { de: 'Gewicht (kg)', en: 'Weight (kg)' }, type: 'number', min: 35, max: 250 },
-    { key: 'bodyType', label: { de: 'Körperbau', en: 'Body type' }, type: 'select', options: ['Slim', 'Average', 'Athletic', 'Muscular', 'Stocky', 'Large'] },
-    { key: 'tribes', label: { de: 'Tribes', en: 'Tribes' }, type: 'multiselect', options: ['Bear', 'Clean-cut', 'Daddy', 'Geek', 'Jock', 'Leather', 'Otter', 'Rugged', 'Trans', 'Twink', 'Femme'] },
-    { key: 'lookingFor', label: { de: 'Sucht nach', en: 'Looking for' }, type: 'multiselect', options: ['Chat', 'Dates', 'Friends', 'Relationship', 'Right now', 'Networking'] },
-    { key: 'relationship', label: { de: 'Beziehungsstatus', en: 'Relationship status' }, type: 'select', options: ['Single', 'Dating', 'Committed', 'Open relationship', 'Married', 'Partnered'] },
-    { key: 'bio', label: { de: 'Über mich', en: 'About me' }, type: 'description', default: { de: 'Hey, ich nutze OpenGrid.', en: 'Hey, I am using OpenGrid.' } }
-];
+// Dating-Profil (Entdecken + Event): server/default-profile-schema.js.
+const defaultSchema = defaultDatingSchema;
 
 // Im Modus "Nur Chat" reicht ein schlankes Profil: Name und Status.
 const defaultChatSchema = [

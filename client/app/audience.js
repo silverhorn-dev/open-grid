@@ -250,7 +250,8 @@ async function updateAudienceRule(change) {
 
 // Felder fuer die Regel: das Alter und alle Auswahlfelder (Einfach- und Mehrfachauswahl).
 function audienceFields(schema = audienceSchema()) {
-    return (schema || []).filter(field => (field.type === 'number' && field.key === 'age')
+    // `filterable: false` im Schema: auch hier nicht anbieten (Board T42).
+    return (schema || []).filter(field => field.filterable !== false).filter(field => (field.type === 'number' && field.key === 'age')
         || (['select', 'multiselect'].includes(field.type) && Array.isArray(field.options) && field.options.length));
 }
 

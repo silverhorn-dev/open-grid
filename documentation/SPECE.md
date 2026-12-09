@@ -612,7 +612,8 @@ Optionen je Feld:
 - `min`/`max`: Zahl, Mass, Von-bis, Datum; Eingaben werden eingegrenzt.
 - `maxLength`: fuer Textfelder.
 - `hint`, `section`, `placeholder`: Text oder `{ de, en }`.
-- `filterable`: `false` nimmt das Feld aus dem Grid-Filter.
+- `filterable`: `false` nimmt das Feld aus dem Grid-Filter und aus der
+  Auswahl fuer "Nur zeigen fuer".
 
 Der Grid-Filter kennt Zahl, Mass und Alter aus einem Datum als Von-bis.
 "Nur zeigen fuer" bleibt bei Alter (`age`, Zahl) und Auswahlen.
@@ -660,6 +661,13 @@ App-Shell), nie `base`. Das Admin-Panel bearbeitet die Rohform:
   (ergibt dieselbe Liste: Fehlendes wird `hide`, Neues `add`).
 - Geerbte Felder per Haken ausblenden, "Eigene Liste statt Vererbung".
 - `override` nur in der JSON-Ansicht.
+
+**Eingebautes Dating-Schema** (`server/default-profile-schema.js`, Entdecken +
+Event ohne `PROFILE_SCHEMA`): Die zehn urspruenglichen Felder behalten
+Schluessel, Optionswerte und ihre fruehere Positions-ID 1-10; neue Felder haben
+feste IDs ab 11, Optionen `{ id, value, label }`. Gesundheitsfelder haben
+`visibility: 'matches'`. Die meisten neuen Auswahlen sind `filterable: false`
+(nicht im Grid-Filter, nicht in "Nur zeigen fuer").
 
 Basis und Zusaetze teilen sich einen ID-Raum (`_ids._shared`). Ein Zusatz
 bekommt nie eine ID aus Basis oder einer anderen Liste, und spaetere

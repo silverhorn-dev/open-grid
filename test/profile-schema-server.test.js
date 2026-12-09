@@ -96,3 +96,14 @@ test('profile schema inheritance: base + extends/add/hide/override resolve to li
     assert.throws(() => resolveProfileSchemas({ discovery: { extends: 'base' } }), /base: missing/);
     assert.throws(() => resolveProfileSchemas({ ...raw, event: { extends: 'base', extra: 1 } }), /unknown keys/);
 });
+
+// Das Standard-Dating-Schema: gueltig, alte Felder behalten ihre fruehere Positions-ID (Profile + Regeln).
+test('default dating schema is valid and keeps the ids of the original fields', async () => {
+    const { defaultDatingSchema } = await import('../server/default-profile-schema.js');
+    validateProfileSchema(defaultDatingSchema, 'default');
+    const original = ['displayName', 'age', 'role', 'height', 'weight', 'bodyType', 'tribes', 'lookingFor', 'relationship', 'bio'];
+    original.forEach((key, index) => assert.equal(defaultDatingSchema.find(field => field.key === key).id, index + 1, key));
+    // Werte alter Auswahlfelder unveraendert (gespeicherte Profile).
+    assert.deepEqual(defaultDatingSchema.find(field => field.key === 'role').options, ['Top', 'Bottom', 'Versatile', 'Side']);
+    assert.ok(defaultDatingSchema.length <= 50, 'fits the profile payload limit');
+});

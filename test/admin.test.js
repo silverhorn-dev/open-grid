@@ -523,30 +523,30 @@ test('admin profile schema: ids are kept or assigned and never reused, live for 
 
     // Umsortiert (Rolle nach vorn), Label geaendert, ein neues Feld, eine neue Option.
     const role = { ...discovery[roleIndex], label: { de: 'Rolle', en: 'Role' }, options: [...discovery[roleIndex].options, 'Flexible'] };
-    const changed = { ...env, discovery: [role, ...discovery.filter((_, index) => index !== roleIndex), { key: 'smoker', label: 'Raucher', type: 'select', options: ['Ja', 'Nein'] }] };
+    const changed = { ...env, discovery: [role, ...discovery.filter((_, index) => index !== roleIndex), { key: 'eyeColor', label: 'Augenfarbe', type: 'select', options: ['Ja', 'Nein'] }] };
     const saved = await put(app, 'PROFILE_SCHEMAS', changed, cookie);
     assert.equal(saved.statusCode, 200, saved.body);
     const value = saved.json().setting.value;
     const savedRole = value.discovery.find(field => field.key === 'role');
-    assert.equal(savedRole.id, roleIndex + 1, 'existing field keeps its former position id');
+    assert.equal(savedRole.id, discovery[roleIndex].id ?? roleIndex + 1, 'existing field keeps its id');
     assert.deepEqual(savedRole.options.map(option => option.id), [1, 2, 3, 4, 5], 'existing options keep theirs, the new one gets the next');
-    const smoker = value.discovery.find(field => field.key === 'smoker');
-    assert.equal(smoker.id, discovery.length + 1, 'new field: next id');
+    const smoker = value.discovery.find(field => field.key === 'eyeColor');
+    assert.equal(smoker.id, Math.max(...discovery.map((field, index) => field.id ?? index + 1)) + 1, 'new field: next id');
     // Live fuer Clients und im HTML.
     const live = (await appConfig(app)).profileSchemas.discovery;
     assert.equal(live[0].key, 'role');
-    assert.ok(live.some(field => field.key === 'smoker'));
-    assert.match((await app.inject({ method: 'GET', url: '/' })).body, /"smoker"/);
+    assert.ok(live.some(field => field.key === 'eyeColor'));
+    assert.match((await app.inject({ method: 'GET', url: '/' })).body, /"eyeColor"/);
 
     // Feld entfernen und ein neues anlegen: die alte ID wird nicht wiederverwendet.
-    const withoutSmoker = { ...value, discovery: [...value.discovery.filter(field => field.key !== 'smoker'), { key: 'pets', label: 'Haustiere', type: 'string' }] };
+    const withoutSmoker = { ...value, discovery: [...value.discovery.filter(field => field.key !== 'eyeColor'), { key: 'hairColor', label: 'Haarfarbe', type: 'string' }] };
     const again = (await put(app, 'PROFILE_SCHEMAS', withoutSmoker, cookie)).json().setting.value;
-    assert.equal(again.discovery.find(field => field.key === 'pets').id, smoker.id + 1, 'removed ids are never reused');
+    assert.equal(again.discovery.find(field => field.key === 'hairColor').id, smoker.id + 1, 'removed ids are never reused');
 
     // Ungueltig: ohne Anzeigename, doppelter Schluessel, unbekannter Typ, fehlender Modus.
     const without = { ...again, discovery: again.discovery.filter(field => field.key !== 'displayName') };
     assert.equal((await put(app, 'PROFILE_SCHEMAS', without, cookie)).statusCode, 400);
-    assert.equal((await put(app, 'PROFILE_SCHEMAS', { ...again, discovery: [...again.discovery, { key: 'pets', label: 'x' }] }, cookie)).statusCode, 400);
+    assert.equal((await put(app, 'PROFILE_SCHEMAS', { ...again, discovery: [...again.discovery, { key: 'hairColor', label: 'x' }] }, cookie)).statusCode, 400);
     assert.equal((await put(app, 'PROFILE_SCHEMAS', { ...again, discovery: [...again.discovery, { key: 'x', label: 'x', type: 'video' }] }, cookie)).statusCode, 400);
     const { chat, ...missingMode } = again;
     assert.ok(chat);
@@ -556,10 +556,10 @@ test('admin profile schema: ids are kept or assigned and never reused, live for 
     await app.close();
     app = await build();
     cleanup.push(async () => app.close());
-    assert.ok((await appConfig(app)).profileSchemas.discovery.some(field => field.key === 'pets'));
+    assert.ok((await appConfig(app)).profileSchemas.discovery.some(field => field.key === 'hairColor'));
     // Sitzung ueberlebt den Neustart (Datenbank).
     assert.equal((await app.inject({ method: 'DELETE', url: '/api/admin/config/PROFILE_SCHEMAS', headers: H(cookie) })).statusCode, 200);
-    assert.equal((await appConfig(app)).profileSchemas.discovery.some(field => field.key === 'pets'), false);
+    assert.equal((await appConfig(app)).profileSchemas.discovery.some(field => field.key === 'hairColor'), false);
 });
 
 test('admin profile schema with inheritance: clients get resolved lists, the editor the raw form', async () => {

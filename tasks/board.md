@@ -845,3 +845,14 @@
   - umgesetzt 2026-12-01: `sendInBackground` (chat.js) mit platzhalter + uhr (`state.preparingSends`); snap-kamera (`sendSnapDraft`), mehrfachauswahl (`sendPickedReview`, jetzt mit festem ziel statt aktivem chat) und videos (`sendVideoFile`) schliessen sofort; nacktbild-warnung danach, abbrechen = "Nicht gesendet"; fehler = "Senden hat nicht geklappt"; e2e `send-background`. offen: "nicht gesendet" mit erneut-senden-knopf an der nachricht
   - plan: bild/entwurf sofort flach machen und fenster schliessen; nachricht gleich als "wartet" (uhr) in den chat; pruefen/kodieren/senden danach im hintergrund; nacktbild-warnung (nur wenn etwas erkannt wird) als eigener dialog danach (abbrechen = nachricht wieder weg, nichts gesendet); fehler -> nachricht mit "nicht gesendet" + erneut senden
 
+
+## T42 Profil-Schema: naechste Ausbaustufe (nutzer 2026-12-09, besprechen)
+- [ ] weitere ausbaustufe des profil-schemas; umfang mit dem nutzer klaeren, bausteine als vorschlag:
+  - stand heute: schema als JSON in `PROFILE_SCHEMA` / `PROFILE_SCHEMAS` (compose.yaml), typen `string`, `number`, `select`, `multiselect`, `description`, `tag`; label text oder je sprache; `privateFields` je nutzer; "nur zeigen fuer" haengt an der feldnummer (schema-aenderung -> regel wird ignoriert)
+  - stabile feld-IDs statt feldnummer (audience-codes, filter, alte profile ueberleben umsortieren/einfuegen), schema-version + migration
+  - schema-editor im admin-panel (felder anlegen/sortieren/uebersetzen, vorschau je modus) statt JSON in der compose-datei
+  - neue feldtypen: ja/nein, bereich (von-bis, z. B. gesuchtes alter), datum (nur alter daraus ableiten), groesse/gewicht mit einheit, emoji-/icon-auswahl
+  - feld-optionen: pflichtfeld, min/max/laenge, platzhalter/hinweis, abschnitte/gruppen, sortierung, `filterable` (im grid-filter anbieten), `searchable`
+  - sichtbarkeit je feld: alle / nur matches / nur freunde (statt nur "privat" je nutzer), beim besitzer durchgesetzt wie heute
+  - bedingte felder (feld B nur, wenn feld A = x)
+  - vererbung zwischen modi (gemeinsame basis + zusaetze je modus statt kompletter kopien)

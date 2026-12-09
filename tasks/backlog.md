@@ -158,5 +158,12 @@ Ideen ohne festen Termin. Neue Phasen werden von hier auf `tasks/board.md` gehol
 	- [ ] js-integritaet: eigene app prueft hashes ihrer js-dateien (gegen manifest vom router, sehr schnell)
 		- hinweis: ohne attestierung umgehbar (wer js aendert, kann auch die pruefung aendern) -> nur als signal, hart erst mit app-attestierung (ANDROID-APP.md phase 4)
 	- [ ] auffaellige verifizierung (z. b. dauert zu lange, frames passen zeitlich nicht) -> geraet als gefaehrlich einstufen und erst mal sperren (admin sieht es, kann freigeben)
+	- [ ] wallet-altersnachweis (eudi/google wallet, 2026-12-09) - ideen, nichts entschieden:
+		- ein nachweis, viele konten: `subject` = hash des wallet-geraeteschluessels ist schon da -> pro subject hoechstens N konten je router (betreiber-option), darueber nur mit admin-freigabe; zaehlt nur als HMAC, nie der schluessel selbst
+		- nachweis "verliehen" (fremdes handy per QR/hybrid, chrome cross-device): router merkt sich, ob der nachweis vom selben geraet kam (DC-API im fenster vs. hybrid) -> nur signal, kombinieren mit T37 (live-selfie)
+		- echte app: android-herkunft `android:apk-key-hash:` nur fuer unsere signer -> gefaelschte apps bekommen keinen gueltigen nachweis; spaeter zusammen mit key attestation (ANDROID-APP.md phase 4)
+		- widerruf: wenn das mdoc eine status-liste mitbringt (ISO 18013-5 2. ausgabe / token status list), beim pruefen abfragen; gesperrte ausweise -> nachweis ungueltig
+		- nachpruefen: bei meldungen/verdacht nachweis neu anfordern (admin-knopf), frist, sonst wieder gesperrt
+		- bewusst nicht: portraet aus dem ausweis anfordern und mit dem profilbild vergleichen (datensparsamkeit; nur age_over_18 bleibt die regel)
 	- [ ] screenshots erkennen und ggf. melden
 		- hinweis: browser haben dafuer keine api; nur heuristiken (desktop: PrintScreen-taste, fenster verliert fokus). android-app: FLAG_SECURE blockiert ja schon, ab android 14 gibt es zusaetzlich einen screenshot-callback (Activity.ScreenCaptureCallback)

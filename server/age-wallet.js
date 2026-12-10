@@ -63,7 +63,8 @@ export const clientIdOf = leafDer => `x509_hash:${b64url(createHash('sha256').up
 export function androidOrigins(fingerprints = []) {
     return fingerprints.map(fingerprint => {
         const bytes = Buffer.from(String(fingerprint).replaceAll(':', ''), 'hex');
-        return bytes.length === 32 ? `android:apk-key-hash:${b64(bytes).replace(/=+$/, '')}` : null;
+        // Wie Android selbst (Credential Manager, Passkeys): Base64url ohne Auffuellung.
+        return bytes.length === 32 ? `android:apk-key-hash:${bytes.toString('base64url')}` : null;
     }).filter(Boolean);
 }
 

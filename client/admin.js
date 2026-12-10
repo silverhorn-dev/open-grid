@@ -1072,7 +1072,8 @@ async function refreshSchema() {
         source: setting.source,
         updatedAt: setting.updatedAt,
         saved: schemaClone(value),
-        draft: value
+        draft: value,
+        builtin: schemaClone(setting.env) || {}
     };
     if (!adminState.schema.modes.includes(adminState.schemaMode)) adminState.schemaMode = adminState.schema.modes[0];
     renderSchemaEditor();
@@ -1263,12 +1264,55 @@ function renderSchemaEditor() {
         ? t('admin.sourcePanel', { time: new Date(schema.updatedAt).toLocaleString(i18nLocale()) })
         : t('admin.sourceEnv');
     document.getElementById('admin-schema-reset').classList.toggle('hidden', schema.source !== 'panel');
+    const missing = missingBuiltinFields();
+    const hint = document.getElementById('admin-schema-builtin');
+    hint.classList.toggle('hidden', missing.length === 0);
+    document.getElementById('admin-schema-builtin-text').textContent = t('admin.schemaBuiltinMissing', {
+        count: missing.length,
+        keys: missing.map(entry => entry.field.key).slice(0, 12).join(', ') + (missing.length > 12 ? ', ...' : '')
+    });
     renderSchemaInheritance();
     const fields = editableSchemaFields('draft');
     const savedKeys = new Set(editableSchemaFields('saved').map(field => field.key));
     root.replaceChildren(...fields.map((field, index) => schemaFieldCard(fields, field, index, savedKeys.has(field.key))));
     document.getElementById('admin-schema-json').value = JSON.stringify(schema.draft, null, 2);
     renderSchemaPreview();
+}
+
+// Ein im Panel gespeicherter Stand ueberdeckt den eingebauten Standard ganz; kommen mit einer neuen Version
+// Felder dazu, fehlen sie dort. Gezeigt werden Standard-Felder, deren Schluessel im Entwurf fehlt (je Liste).
+function missingBuiltinFields() {
+    const schema = adminState.schema;
+    if (!schema || schema.source !== 'panel') return [];
+    const missing = [];
+    for (const place of ['base', ...schema.modes]) {
+        const own = schema.draft[place];
+        const builtin = schema.builtin[place];
+        if (!Array.isArray(own) || !Array.isArray(builtin)) continue;
+        const keys = new Set(own.map(field => field?.key));
+        builtin.forEach((field, index) => {
+            if (field?.key && !keys.has(field.key)) missing.push({ place, field, index });
+        });
+    }
+    return missing;
+}
+
+// Fehlende Standard-Felder einfuegen (hinter ihren Vorgaenger aus dem Standard), ohne ID: der Router vergibt
+// beim Speichern neue, damit nichts mit eigenen Feldern kollidiert.
+function addBuiltinFields() {
+    const schema = adminState.schema;
+    for (const { place, field, index } of missingBuiltinFields()) {
+        const own = schema.draft[place];
+        const { id, ...copy } = schemaClone(field);
+        let position = own.length;
+        for (let back = index - 1; back >= 0; back -= 1) {
+            const found = own.findIndex(entry => entry?.key === schema.builtin[place][back].key);
+            if (found >= 0) { position = found + 1; break; }
+        }
+        own.splice(position, 0, copy);
+    }
+    markSchemaDirty();
+    renderSchemaEditor();
 }
 
 function schemaFieldCard(fields, field, index, saved) {
@@ -1679,6 +1723,7 @@ document.addEventListener('click', event => {
     else if (action === 'schema-add-field') addSchemaField();
     else if (action === 'schema-save') saveSchema('PUT');
     else if (action === 'schema-reset') saveSchema('DELETE');
+    else if (action === 'schema-add-builtin') addBuiltinFields();
     else if (action === 'schema-discard') discardSchema();
     else if (action === 'schema-json') applySchemaJson();
     else if (action === 'add-sticker-pack') addStickerPack().catch(error => window.alert(error.message));

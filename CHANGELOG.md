@@ -2,7 +2,12 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 409 · 2026-12-09
+## Build 411 · 2026-12-10
+- Admin-Panel: Ist ein eigenes Profil-Schema gespeichert, zeigt der Editor Felder, die im neuen Standard dazugekommen sind, und übernimmt sie auf Knopfdruck (eigene Felder bleiben)
+- Behoben: Wallet-Nachweis aus der Android-App wurde abgelehnt, wenn der Signatur-Hash der App bestimmte Zeichen enthielt
+- Wallet-Testseite zeigt bei Ablehnung, gegen welche Herkünfte geprüft wurde
+
+## Build 409 · 2026-12-09 · `393419e`
 - Android-App 0.4.0: Altersnachweis aus der Wallet (EU-Wallet, Google Wallet/Sparkasse) funktioniert jetzt auch in der App, über den Wallet-Dialog von Android
 
 ## Build 408 · 2026-12-09 · `ea55353`

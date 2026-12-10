@@ -86,6 +86,10 @@ Identitaet. Einen Export/Import gibt es noch nicht; Umzug siehe Entscheidung 7.
   `android:apk-key-hash:...`; der Router nimmt sie aus den App-Signern
   (`ANDROID_APP_SIGNERS`) in `expected_origins` auf. Nur im Fenster, Android 9+
   (Capability `digitalCredential`). Dafuer `compileSdk 35` (targetSdk bleibt 34).
+  Wichtig: Der Signer des installierten APKs (auch der Debug-Schluessel aus
+  Jenkins) muss in `ANDROID_APP_SIGNERS` stehen, sonst passt die Herkunft im
+  Nachweis nicht (Testseite: `details.origins`). Kodierung wie bei Android
+  selbst: Base64url ohne `=`.
 
 ### Hintergrund und Benachrichtigungen (App 0.2.0; seit 0.3.0 ersetzt durch "Kern im Hintergrund", K4)
 

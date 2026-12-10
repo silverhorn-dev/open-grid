@@ -285,7 +285,8 @@ export function createEudiAgeProvider({ trust, doctypes = ['av', 'pid', 'mdl'], 
                     }
                 }
             }
-            return { over18: false, reason: responses.length ? 'Invalid presentation' : 'No presentation in the answer', details: { errors: [...new Set(errors)] } };
+            // origins: gegen welche Herkuenfte geprueft wurde (App: android:apk-key-hash aus ANDROID_APP_SIGNERS).
+            return { over18: false, reason: responses.length ? 'Invalid presentation' : 'No presentation in the answer', details: { errors: [...new Set(errors)], origins: expectedOrigins } };
         }
     };
 }

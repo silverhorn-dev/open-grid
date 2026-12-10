@@ -374,6 +374,9 @@ test('google wallet helpers: RFC 7518 Concat KDF vector, CSR, key/certificate ch
     assert.throws(() => parseWalletSigning({ privateKey: key, certificate: rp.certificate }), /does not belong/);
     assert.ok(parseWalletSigning({ privateKey: rp.privateKey, certificate: rp.certificate }).chain.length);
     assert.deepEqual(androidOrigins(['00'.repeat(32).match(/../g).join(':')]), ['android:apk-key-hash:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA']);
+    // Wie Android: base64url (- und _ statt + und /), ohne "=".
+    assert.deepEqual(androidOrigins(['FB:FF'.concat(':00'.repeat(30))]), [`android:apk-key-hash:${Buffer.from([0xfb, 0xff, ...new Array(30).fill(0)]).toString('base64url')}`]);
+    assert.match(androidOrigins(['FB:FF'.concat(':00'.repeat(30))])[0], /^android:apk-key-hash:-_8A+$/);
 });
 
 test('built-in IACA roots: the Sparkasse root is trusted by default and can be switched off', async () => {

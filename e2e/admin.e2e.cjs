@@ -118,6 +118,25 @@ async function main() {
         assert.deepEqual(eyeColor.options.map(option => option.value), ['yes', 'no']);
         assert.equal(await page.locator('.admin-schema-field').last().locator('.admin-schema-head input').evaluate(input => input.readOnly), true, 'saved key is fixed');
         await page.screenshot({ path: process.env.SCREENSHOT_DIR ? `${process.env.SCREENSHOT_DIR}/admin-schema.png` : '/tmp/admin-schema.png', fullPage: true });
+        assert.equal(await page.isVisible('#admin-schema-builtin'), false, 'nothing of the default is missing');
+        // Aelterer Panel-Stand ohne ein Standard-Feld (neue Version bringt "pronouns"): Hinweis + uebernehmen.
+        await page.evaluate(() => {
+            const box = document.getElementById('admin-schema-json');
+            const value = JSON.parse(box.value);
+            value.discovery = value.discovery.filter(entry => entry.key !== 'pronouns');
+            box.value = JSON.stringify(value);
+            box.closest('details')?.setAttribute('open', '');
+        });
+        await page.click('[data-admin-action="schema-json"]');
+        await page.click('[data-admin-action="schema-save"]');
+        await page.waitForSelector('#admin-schema-builtin:not(.hidden)');
+        assert.match(await page.textContent('#admin-schema-builtin-text'), /pronouns/);
+        await page.click('[data-admin-action="schema-add-builtin"]');
+        await page.click('[data-admin-action="schema-save"]');
+        await page.waitForSelector('#admin-schema-builtin.hidden', { state: 'attached' });
+        const restored = (await (await page.request.get(`${BASE_URL}/api/config`)).json()).profileSchemas.discovery;
+        assert.ok(restored.some(entry => entry.key === 'pronouns') && restored.some(entry => entry.key === 'eyeColor'), 'default field back, own field kept');
+        assert.equal(restored.findIndex(entry => entry.key === 'pronouns'), restored.findIndex(entry => entry.key === 'age') + 1, 'at its default position');
         await page.click('[data-admin-action="schema-reset"]');
         await page.waitForSelector('#admin-schema-reset.hidden', { state: 'attached' });
         assert.equal((await (await page.request.get(`${BASE_URL}/api/config`)).json()).profileSchemas.discovery.some(entry => entry.key === 'eyeColor'), false);

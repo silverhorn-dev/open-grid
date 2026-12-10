@@ -324,6 +324,8 @@ async function runProfileVerification() {
     hint.className = 'text-sm text-emerald-300';
     hint.textContent = t('verify.success');
     showToast(t('verify.success'), 'success');
+    // War das Grid wegen fehlender Verifizierung leer, gleich neu laden.
+    if (state.gridVerificationRequired && typeof refreshGrid === 'function') refreshGrid().catch(logBackgroundError('refreshGrid'));
 }
 
 // ================= HAKEN BEI ANDEREN (Board T37 V3) =================

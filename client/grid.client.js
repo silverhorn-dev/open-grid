@@ -59,6 +59,19 @@ function renderDiscoveryGrid() {
     renderActivePeerList();
     renderGridTabs();
 
+    if (visiblePeers.length === 0 && state.gridVerificationRequired && discovery) {
+        const emptyState = document.createElement('div');
+        emptyState.className = 'col-span-full';
+        emptyState.id = 'grid-verify-required';
+        emptyState.appendChild(createEmptyState({
+            icon: 'fa-user-check',
+            title: t('grid.verifyRequiredTitle'),
+            text: t('grid.verifyRequiredText'),
+            action: { icon: 'fa-camera', label: t('grid.verifyRequiredAction'), onClick: () => openProfileVerification() }
+        }));
+        container.appendChild(emptyState);
+        return;
+    }
     if (visiblePeers.length === 0) {
         const emptyState = document.createElement('div');
         emptyState.className = 'col-span-full';
@@ -391,15 +404,26 @@ async function fetchGridRing() {
 
     try {
         const query = buildGridQuery();
-        const headers = state.appMode === 'friends' || isSafetyGateActive() ? peerAuthHeaders() : {};
+        const headers = state.appMode === 'friends' || gridNeedsPeerAuth() ? peerAuthHeaders() : {};
         const res = await fetch(`${API_BASE}/api/grid?${query}`, { cache: 'no-store', headers });
-        if (res.status === 403 && isSafetyGateActive()) {
+        if (res.status === 403) {
             const problem = await res.json().catch(() => null);
-            handleVerificationRequired(problem?.verificationRequired);
-            return false;
+            // Entdecken nur fuer verifizierte Profile (VERIFY_GRID): leeres Grid mit Hinweis + Verifizieren.
+            if (problem?.profileVerificationRequired) {
+                state.gridVerificationRequired = true;
+                state.peers = [];
+                state.gridHasMore = false;
+                renderDiscoveryGrid();
+                return false;
+            }
+            if (isSafetyGateActive()) {
+                handleVerificationRequired(problem?.verificationRequired);
+                return false;
+            }
         }
         if (!res.ok) throw new Error('Worker offline');
         const data = await res.json();
+        state.gridVerificationRequired = false;
 
         if (data.peers && Array.isArray(data.peers)) {
             const removedPeerIds = new Set(

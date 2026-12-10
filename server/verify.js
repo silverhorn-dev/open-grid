@@ -42,6 +42,13 @@ export function parseVerifyEnabled(value) {
     return text === 'on';
 }
 
+// Entdecken-Grid nur fuer verifizierte Profile (VERIFY_GRID); wirkt nur, wenn VERIFY an ist.
+export function parseVerifyGrid(value) {
+    const text = String(value ?? 'off').trim().toLowerCase();
+    if (!['on', 'off'].includes(text)) throw new Error('VERIFY_GRID must be on or off');
+    return text === 'on';
+}
+
 export function parseVerifyThreshold(value) {
     const number = Number(value ?? 0.363);
     if (!Number.isFinite(number) || number <= 0 || number >= 1) throw new Error('VERIFY_THRESHOLD must be between 0 and 1');
@@ -59,6 +66,7 @@ export function parseVerifySettings(env = process.env) {
     const days = Number(env.VERIFY_DAYS ?? 90);
     return {
         enabled: String(env.VERIFY || 'off').toLowerCase() === 'on',
+        gridOnly: String(env.VERIFY_GRID || 'off').toLowerCase() === 'on',
         threshold: Number.isFinite(threshold) && threshold > 0 && threshold < 1 ? threshold : 0.363,
         days: Number.isFinite(days) && days >= 1 && days <= 365 ? Math.round(days) : 90
     };
@@ -342,6 +350,6 @@ export function registerVerifyRoutes(app, { store, settings, requirePeerAuth, al
     });
 
     return {
-        publicConfig: () => ({ enabled: available(), key: badgeKey.publicKey, steps: VERIFY_STEPS, days: settings().days, ...(available() && detector ? { detector } : {}) })
+        publicConfig: () => ({ enabled: available(), gridOnly: available() && settings().gridOnly === true, key: badgeKey.publicKey, steps: VERIFY_STEPS, days: settings().days, ...(available() && detector ? { detector } : {}) })
     };
 }

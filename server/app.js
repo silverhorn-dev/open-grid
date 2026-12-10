@@ -48,7 +48,7 @@ import { findCutoutModel, registerCutoutAssets, registerStickerRoutes } from './
 import { parseSttModel, registerSttRoutes } from './stt-model.js';
 import { defaultDatingSchema } from './default-profile-schema.js';
 import { PROFILE_FIELD_TYPES, assignSchemaIds, resolveProfileSchemas, usesInheritance, validateProfileSchemas } from './profile-schema.js';
-import { createVerifyRunner, findVerifyModels, inProcessRunner, loadBadgeKey, parseVerifyDays, parseVerifyEnabled, parseVerifySettings, parseVerifyThreshold, registerDetectorAssets, registerVerifyRoutes } from './verify.js';
+import { createVerifyRunner, findVerifyModels, inProcessRunner, loadBadgeKey, parseVerifyDays, parseVerifyEnabled, parseVerifyGrid, parseVerifySettings, parseVerifyThreshold, registerDetectorAssets, registerVerifyRoutes } from './verify.js';
 
 const MAX_GRID_RESULTS = 100;
 // Quoten fuer den Pfad-C-Zwischenspeicher, damit niemand die Queue eines Empfaengers flutet.
@@ -1134,6 +1134,12 @@ export async function buildApp(options = {}) {
                 },
                 options: () => (Boolean(verifyRunner) ? ['off', 'on'] : ['off'])
             },
+            // Entdecken-Grid nur fuer verifizierte Profile (der Router kennt den Haken selbst).
+            VERIFY_GRID: {
+                env: verifyEnv.gridOnly ? 'on' : 'off',
+                apply: value => { verifySettings.gridOnly = parseVerifyGrid(value ?? (verifyEnv.gridOnly ? 'on' : 'off')); },
+                options: () => ['off', 'on']
+            },
             VERIFY_THRESHOLD: {
                 env: verifyEnv.threshold,
                 apply: value => { verifySettings.threshold = parseVerifyThreshold(value ?? verifyEnv.threshold); }
@@ -1556,12 +1562,25 @@ export async function buildApp(options = {}) {
 
         if (scope !== 'public') return reply.code(400).send({ error: 'Invalid scope' });
         if (!appModes.includes('discovery')) return reply.code(403).send({ error: 'Mode not enabled' });
+        // VERIFY_GRID: Entdecken sieht nur, wer selbst verifiziert ist, und zeigt nur Verifizierte.
+        const verifiedOnly = verifySettings.enabled && verifySettings.gridOnly;
+        const verifiedCache = new Map();
+        const isVerified = peerId => {
+            if (!verifiedCache.has(peerId)) verifiedCache.set(peerId, store.isPeerVerified(peerId, now()));
+            return verifiedCache.get(peerId);
+        };
+        if (verifiedOnly) {
+            const { peerId } = request.query;
+            if (!isString(peerId, 200)) return reply.code(401).send({ error: 'Peer authentication required' });
+            if (!safety.active && !requirePeerAuth(request, reply, peerId)) return;
+            if (!isVerified(peerId)) return reply.code(403).send({ error: 'Profile verification required', profileVerificationRequired: true });
+        }
         const ring = request.query.ring == null ? 0 : Number(request.query.ring);
         if (!Number.isInteger(ring) || ring < 0 || ring > MAX_GRID_RING) {
             return reply.code(400).send({ error: 'Invalid ring' });
         }
         const liveOnly = live === '1';
-        const visible = peer => (!liveOnly || signaling.isPeerOnline(peer.peerId)) && sameAgeGroup(peer);
+        const visible = peer => (!liveOnly || signaling.isPeerOnline(peer.peerId)) && sameAgeGroup(peer) && (!verifiedOnly || isVerified(peer.peerId));
 
         const grid = store.getGridArea(gridRingCells(normalizedGeohash, ring));
         // Entfernung nur zwischen Zellmittelpunkten; die Antwort enthaelt weder Koordinaten noch Geohash.

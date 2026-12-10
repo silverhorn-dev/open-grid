@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { dirname } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -24,6 +24,8 @@ export function parseRetentionDays(value) {
     const days = Number(value);
     return Number.isFinite(days) && days >= 7 ? Math.floor(days) : DEFAULT_CREDENTIAL_RETENTION_DAYS;
 }
+
+const thumbSha = thumbnail => createHash('sha256').update(thumbnail).digest('base64url');
 
 export function createStore(databasePath, { credentialRetentionDays = DEFAULT_CREDENTIAL_RETENTION_DAYS } = {}) {
     const retentionMs = parseRetentionDays(credentialRetentionDays) * 24 * 60 * 60 * 1000;
@@ -148,6 +150,11 @@ export function createStore(databasePath, { credentialRetentionDays = DEFAULT_CR
     }
 
     // Profil-Version (nur ein Zaehler, kein Inhalt): Clients holen ein Profil nur neu, wenn es sich geaendert hat.
+    // Haken an das Vorschaubild im Grid gebunden (neues Bild = nicht mehr verifiziert). NULL = alter Eintrag,
+    // bindet sich einmal an das aktuelle Bild; 'none' = verifiziert, als kein Bild im Grid stand.
+    if (!database.prepare('PRAGMA table_info(verified_peers)').all().some(column => column.name === 'thumb_sha')) {
+        database.exec('ALTER TABLE verified_peers ADD COLUMN thumb_sha TEXT');
+    }
     if (!database.prepare('PRAGMA table_info(peers)').all().some(column => column.name === 'profile_version')) {
         database.exec('ALTER TABLE peers ADD COLUMN profile_version INTEGER');
     }
@@ -559,11 +566,20 @@ export function createStore(databasePath, { credentialRetentionDays = DEFAULT_CR
         },
 
         setPeerVerified(peerId, expiresAt) {
-            database.prepare('INSERT INTO verified_peers (peer_id, expires_at) VALUES (?, ?) ON CONFLICT(peer_id) DO UPDATE SET expires_at = excluded.expires_at')
-                .run(peerId, expiresAt);
+            const thumbnail = database.prepare('SELECT thumbnail FROM peers WHERE peer_id = ?').get(peerId)?.thumbnail;
+            database.prepare('INSERT INTO verified_peers (peer_id, expires_at, thumb_sha) VALUES (?, ?, ?) ON CONFLICT(peer_id) DO UPDATE SET expires_at = excluded.expires_at, thumb_sha = excluded.thumb_sha')
+                .run(peerId, expiresAt, thumbnail ? thumbSha(thumbnail) : 'none');
         },
+        // Gilt nur, solange das Vorschaubild im Grid dasselbe ist wie bei der Pruefung.
         isPeerVerified(peerId, now = Date.now()) {
-            return (database.prepare('SELECT expires_at AS expiresAt FROM verified_peers WHERE peer_id = ?').get(peerId)?.expiresAt || 0) > now;
+            const row = database.prepare('SELECT v.expires_at AS expiresAt, v.thumb_sha AS thumbSha, p.thumbnail FROM verified_peers v LEFT JOIN peers p ON p.peer_id = v.peer_id WHERE v.peer_id = ?').get(peerId);
+            if (!row || !(row.expiresAt > now)) return false;
+            const current = row.thumbnail ? thumbSha(row.thumbnail) : 'none';
+            if (row.thumbSha == null) {
+                database.prepare('UPDATE verified_peers SET thumb_sha = ? WHERE peer_id = ?').run(current, peerId);
+                return true;
+            }
+            return row.thumbSha === current;
         },
         getPeerGeohash(peerId) {
             return statements.findPeer.get(peerId)?.geohash || null;

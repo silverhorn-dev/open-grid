@@ -363,6 +363,8 @@ const state = {
     chatSearch: '',
     chatStarredOnly: false,
     gridHasMore: false,
+    // Router meldet: Entdecken nur fuer verifizierte Profile, ich bin es (noch) nicht (VERIFY_GRID).
+    gridVerificationRequired: false,
     // Naechster Ring mit neuen Peers laut Router (/api/grid nextRing), leere Ringe uebersprungen.
     gridNextRing: null,
     chatFocusPeerId: null,

@@ -208,3 +208,55 @@ test('CLIENT_DEFAULTS.chatVerifiedOnly is accepted as a boolean', async () => {
     assert.deepEqual(parseClientDefaults('{"chatVerifiedOnly":true}'), { chatVerifiedOnly: true });
     assert.deepEqual(parseClientDefaults('{"chatVerifiedOnly":"yes"}'), {});
 });
+
+// VERIFY_GRID: Entdecken nur fuer verifizierte Profile; der Router prueft selbst (Haken gebunden an das Vorschaubild).
+test('VERIFY_GRID: only verified peers see the discover grid and appear in it; a new picture drops the badge', async () => {
+    const store = createStore(':memory:');
+    const app = await buildApp({ store, metrics: false, verifySettings: { enabled: true, gridOnly: true, threshold: 0.363, days: 90 }, verifyModels: fakeModels({}) });
+    const join = async (peerId, thumbnail) => {
+        const keys = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+        const authToken = randomBytes(32).toString('base64url');
+        const registrationId = `registration-${peerId}`;
+        const register = async picture => {
+            const signature = sign('sha256', Buffer.from(JSON.stringify({ peerId, registrationId, authToken })), { key: keys.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64');
+            const response = await app.inject({ method: 'POST', url: '/api/register', payload: { peerId, registrationId, geohash: 'u10j2k', authToken, thumbnail: picture, registrationProof: { publicKey: keys.publicKey.export({ format: 'jwk' }), signature } } });
+            assert.equal(response.statusCode, 200, response.body);
+            return { authorization: `Bearer ${response.json().authToken}` };
+        };
+        return { headers: await register(thumbnail), register };
+    };
+    const grid = (peerId, headers = {}) => app.inject({ method: 'GET', url: `/api/grid?geohash=u10j2k${peerId ? `&peerId=${peerId}` : ''}`, headers });
+    try {
+        assert.equal((await app.inject({ method: 'GET', url: '/api/config' })).json().verify.gridOnly, true);
+        const alice = await join('alice', tinyJpeg(8));
+        const bob = await join('bob', tinyJpeg(9));
+        const carol = await join('carol', tinyJpeg(10));
+        store.setPeerVerified('alice', Date.now() + 86400000);
+        store.setPeerVerified('bob', Date.now() + 86400000);
+
+        assert.equal((await grid(null)).statusCode, 401, 'anonymous grid refused');
+        const refused = await grid('carol', carol.headers);
+        assert.equal(refused.statusCode, 403);
+        assert.equal(refused.json().profileVerificationRequired, true);
+        const seen = (await grid('alice', alice.headers)).json().peers.map(peer => peer.id).sort();
+        assert.deepEqual(seen, ['alice', 'bob'], 'unverified carol is not shown');
+
+        // Bob tauscht nach der Pruefung das Bild: Haken weg, er sieht nichts und wird nicht gezeigt.
+        const bobAgain = await bob.register(tinyJpeg(12));
+        assert.equal((await grid('bob', bobAgain)).statusCode, 403);
+        assert.deepEqual((await grid('alice', alice.headers)).json().peers.map(peer => peer.id), ['alice']);
+        assert.equal(store.isPeerVerified('alice'), true, 'unchanged picture keeps the badge');
+
+    } finally {
+        await app.close();
+        store.close();
+    }
+    // Ohne VERIFY_GRID: Entdecken wie bisher, auch ohne Anmeldung.
+    const open = await buildApp({ store: createStore(':memory:'), metrics: false, verifySettings: { enabled: true, gridOnly: false, threshold: 0.363, days: 90 }, verifyModels: fakeModels({}) });
+    try {
+        assert.equal((await open.inject({ method: 'GET', url: '/api/grid?geohash=u10j2k' })).statusCode, 200);
+        assert.equal((await open.inject({ method: 'GET', url: '/api/config' })).json().verify.gridOnly, false);
+    } finally {
+        await open.close();
+    }
+});

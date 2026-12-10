@@ -444,6 +444,7 @@ const LIVE_SETTINGS = {
     NUDITY_CLASSES: { type: 'checkboxes', label: () => t('admin.settingNudityClasses') },
     NUDITY_SCAN_REQUIRED: { type: 'select', label: () => t('admin.settingNudityScanRequired') },
     VERIFY: { type: 'select', label: () => t('admin.settingVerify') },
+    VERIFY_GRID: { type: 'select', label: () => t('admin.settingVerifyGrid') },
     VERIFY_THRESHOLD: { type: 'number', min: 0.2, max: 0.9, step: 0.01, label: () => t('admin.settingVerifyThreshold') },
     VERIFY_DAYS: { type: 'number', min: 1, max: 365, step: 1, label: () => t('admin.settingVerifyDays') },
     FLAME_VISIBLE_HOURS: { type: 'number', min: 1, max: 720, step: 1, label: () => t('admin.settingFlameVisible') },

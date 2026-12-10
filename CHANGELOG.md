@@ -2,7 +2,11 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 413 · 2026-12-10
+## Build 414 · 2026-12-10
+- Neue Router-Einstellung: Entdecken nur für verifizierte Profile. Wer sein Profilbild nicht verifiziert hat, sieht statt des Grids einen Hinweis mit Knopf zum Verifizieren und wird anderen nicht gezeigt
+- Ein neues Profilbild hebt den Verifiziert-Haken jetzt auch auf dem Router auf
+
+## Build 413 · 2026-12-10 · `6b9eb6d`
 - Behoben: Das Dating-Profil (Entdecken) zeigte nur die alten 10 Felder, weil die Docker-Konfiguration ein altes Schema fest vorgab; jetzt gilt das neue Standard-Schema mit allen Abschnitten
 
 ## Build 412 · 2026-12-10 · `c4cd310`

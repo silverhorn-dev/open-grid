@@ -55,6 +55,8 @@ async function loadAppMode() {
         verify: config?.verify?.enabled === true
             ? {
                 enabled: true,
+                // VERIFY_GRID: Entdecken nur fuer verifizierte Profile (der Router prueft).
+                gridOnly: config.verify.gridOnly === true,
                 key: config.verify.key && typeof config.verify.key === 'object' ? config.verify.key : null,
                 days: Number(config.verify.days) || 90,
                 // Gesichtserkenner fuer die Live-Anleitung (verify-worker.js), nur Pfade vom eigenen Router.
@@ -290,6 +292,12 @@ function isModeSilent() {
 }
 
 // Grid-Abfrage je Modus.
+// Der Router will wissen, wer fragt: mit Nachweis-Pflicht oder wenn Entdecken nur fuer Verifizierte ist.
+function gridNeedsPeerAuth() {
+    if (typeof isSafetyGateActive === 'function' && isSafetyGateActive()) return true;
+    return state.appMode !== 'friends' && state.appMode !== 'event' && typeof verifyConfig === 'function' && verifyConfig().gridOnly === true;
+}
+
 function buildGridQuery() {
     const query = new URLSearchParams({ geohash: state.myProfile.geohash });
     if (state.appMode === 'friends') {
@@ -303,7 +311,7 @@ function buildGridQuery() {
         if (state.gridSettings.liveGrid) query.set('live', '1');
     }
     // Mit Nachweis-Pflicht will der Router wissen, wer fragt (Bearer-Token dazu in fetchGridRing).
-    if (typeof isSafetyGateActive === 'function' && isSafetyGateActive() && !query.has('peerId')) query.set('peerId', state.myProfile.id);
+    if (gridNeedsPeerAuth() && !query.has('peerId')) query.set('peerId', state.myProfile.id);
     return query;
 }
 

@@ -2798,7 +2798,14 @@ Nur Dating, aus per Standard (`VERIFY=on`). Plan und Phasen: `documentation/VERI
   `/vendor/verify/<ort-version>/`), Web Worker `client/app/verify-worker.js` (CSP erlaubt dort WASM). Der Client nimmt
   nur auf, wenn die Haltung strenger passt als beim Router (`straight` |w| <= 0,08, gedreht >= 0,3), je Schritt 4
   Ausschnitte (2,2 x Gesicht, 256 px).
-- Gespeichert wird nur `verified_peers (peer_id, expires_at)`; `/api/grid` setzt dann `verified: true` an der Karte.
+- Gespeichert wird nur `verified_peers (peer_id, expires_at, thumb_sha)`; `/api/grid` setzt dann `verified: true` an der Karte.
+  - `thumb_sha` = SHA-256 des Vorschaubilds aus der Registrierung zum Zeitpunkt der Pruefung (`none` = kein
+    Bild). Weicht das aktuelle Vorschaubild ab (neues Profilbild), gilt der Peer fuer den Router nicht mehr als
+    verifiziert. Alte Eintraege ohne Wert binden sich einmal an das aktuelle Bild.
+- `VERIFY_GRID=on` (nur mit `VERIFY=on`, live im Panel; `/api/config` `verify.gridOnly`): `GET /api/grid`
+  (Entdecken, `scope=public`) verlangt `peerId` + Bearer. Nicht verifiziert -> `403 { profileVerificationRequired:
+  true }`, die App zeigt statt des Grids einen Hinweis mit Knopf zur Verifizierung. Verifizierte sehen nur
+  verifizierte Peers. Event und Freunde sind nicht betroffen.
 - Client (`client/app/verify.js`): Karte `#verify-card` im Profil-Editor (nur Entdecken-Profil, nur mit
   `verify.enabled`), Zustimmung, Frontkamera (`facingMode: 'user'`, Vorschau gespiegelt, Ausschnitte ungespiegelt),
   Live-Anleitung mit Fortschrittspunkten je Schritt, 25 s je Schritt. `profileImage` ist die lokal gespeicherte grosse

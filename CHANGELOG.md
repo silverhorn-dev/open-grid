@@ -2,7 +2,10 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 411 · 2026-12-10
+## Build 412 · 2026-12-10
+- Dating-Profil: Hobbys und Interessen sind jetzt getrennt (Hobbys = was du machst, Interessen = Themen), beide mit mehr Auswahl
+
+## Build 411 · 2026-12-10 · `c73c15f`
 - Admin-Panel: Ist ein eigenes Profil-Schema gespeichert, zeigt der Editor Felder, die im neuen Standard dazugekommen sind, und übernimmt sie auf Knopfdruck (eigene Felder bleiben)
 - Behoben: Wallet-Nachweis aus der Android-App wurde abgelehnt, wenn der Signatur-Hash der App bestimmte Zeichen enthielt
 - Wallet-Testseite zeigt bei Ablehnung, gegen welche Herkünfte geprüft wurde

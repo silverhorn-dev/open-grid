@@ -9,6 +9,8 @@
 const text = (de, en) => ({ de, en });
 // [Wert, de, en] -> Optionen mit fester ID (Reihenfolge = ID, nur hinten anfuegen).
 const options = list => list.map(([value, de, en], index) => ({ id: index + 1, value, label: text(de, en ?? value) }));
+// [ID, Wert, de, en] -> Optionen mit ausdruecklicher ID (wenn Optionen entfernt oder verschoben wurden).
+const fixedOptions = list => list.map(([id, value, de, en]) => ({ id, value, label: text(de, en ?? value) }));
 
 export const defaultDatingSchema = [
     // ----- Ueber mich -----
@@ -95,10 +97,19 @@ export const defaultDatingSchema = [
         options: options([['dog', 'Hund', 'dog'], ['cat', 'Katze', 'cat'], ['other', 'andere', 'other'], ['none', 'keine', 'none'], ['allergic', 'allergisch', 'allergic']])
     },
 
-    // ----- Interessen -----
+    // ----- Hobbys & Interessen -----
+    // Hobbys = was man tut, Interessen = Themen. "interests" hatte anfangs beides: dortige Hobby-Optionen
+    // (IDs 1-4, 6, 8-11, 16-19, 21) sind nach "hobbies" gewandert, ihre IDs werden nie neu vergeben.
     {
-        id: 28, key: 'interests', section: text('Interessen', 'Interests'), label: text('Hobbys & Interessen', 'Hobbies & interests'), type: 'multiselect', filterable: false,
-        options: options([['cooking', 'Kochen', 'cooking'], ['travel', 'Reisen', 'travel'], ['gaming', 'Gaming', 'gaming'], ['reading', 'Lesen', 'reading'], ['art', 'Kunst', 'art'], ['photography', 'Fotografie', 'photography'], ['nature', 'Natur', 'nature'], ['dancing', 'Tanzen', 'dancing'], ['theatre', 'Theater', 'theatre'], ['festivals', 'Festivals', 'festivals'], ['clubbing', 'Feiern gehen', 'clubbing'], ['fashion', 'Mode', 'fashion'], ['tech', 'Technik', 'tech'], ['science', 'Wissenschaft', 'science'], ['politics', 'Politik', 'politics'], ['volunteering', 'Ehrenamt', 'volunteering'], ['diy', 'Basteln & DIY', 'crafts & DIY'], ['gardening', 'Garten', 'gardening'], ['board-games', 'Brettspiele', 'board games'], ['cars', 'Autos', 'cars'], ['meditation', 'Meditation', 'meditation']])
+        id: 34, key: 'hobbies', section: text('Hobbys & Interessen', 'Hobbies & interests'), label: text('Hobbys', 'Hobbies'), type: 'multiselect', filterable: false,
+        options: options([['cooking', 'Kochen', 'cooking'], ['baking', 'Backen', 'baking'], ['travel', 'Reisen', 'travel'], ['gaming', 'Gaming', 'gaming'], ['reading', 'Lesen', 'reading'], ['writing', 'Schreiben', 'writing'], ['photography', 'Fotografie', 'photography'], ['drawing', 'Zeichnen & Malen', 'drawing & painting'], ['making-music', 'Musik machen', 'making music'], ['singing', 'Singen', 'singing'], ['dancing', 'Tanzen', 'dancing'], ['theatre', 'Theater', 'theatre'], ['cinema', 'Kino', 'cinema'], ['concerts', 'Konzerte', 'concerts'], ['festivals', 'Festivals', 'festivals'], ['clubbing', 'Feiern gehen', 'clubbing'], ['bars', 'Bars & Cafés', 'bars & cafés'], ['camping', 'Camping', 'camping'], ['gardening', 'Garten', 'gardening'], ['diy', 'Basteln & DIY', 'crafts & DIY'], ['board-games', 'Brettspiele', 'board games'], ['pen-and-paper', 'Pen & Paper', 'tabletop RPGs'], ['cosplay', 'Cosplay', 'cosplay'], ['collecting', 'Sammeln', 'collecting'], ['shopping', 'Shopping', 'shopping'], ['meditation', 'Meditation', 'meditation'], ['volunteering', 'Ehrenamt', 'volunteering'], ['languages', 'Sprachen lernen', 'learning languages']])
+    },
+    {
+        id: 28, key: 'interests', label: text('Interessen', 'Interests'), type: 'multiselect', filterable: false,
+        options: [
+            ...fixedOptions([[5, 'art', 'Kunst', 'art'], [7, 'nature', 'Natur & Umwelt', 'nature & environment'], [12, 'fashion', 'Mode', 'fashion'], [13, 'tech', 'Technik', 'tech'], [14, 'science', 'Wissenschaft', 'science'], [15, 'politics', 'Politik', 'politics'], [20, 'cars', 'Autos & Motorräder', 'cars & motorbikes']]),
+            ...fixedOptions([[22, 'history', 'Geschichte', 'history'], [23, 'psychology', 'Psychologie', 'psychology'], [24, 'philosophy', 'Philosophie', 'philosophy'], [25, 'spirituality', 'Spiritualität', 'spirituality'], [26, 'animals', 'Tiere', 'animals'], [27, 'food', 'Essen & Trinken', 'food & drinks'], [28, 'design', 'Design & Architektur', 'design & architecture'], [29, 'queer', 'Queere Kultur & Community', 'queer culture & community'], [30, 'activism', 'Aktivismus', 'activism'], [31, 'space', 'Weltraum', 'space'], [32, 'finance', 'Wirtschaft & Finanzen', 'business & finance']])
+        ]
     },
     {
         id: 29, key: 'music', label: text('Musik', 'Music'), type: 'multiselect', filterable: false,

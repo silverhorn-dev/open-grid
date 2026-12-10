@@ -106,4 +106,14 @@ test('default dating schema is valid and keeps the ids of the original fields', 
     // Werte alter Auswahlfelder unveraendert (gespeicherte Profile).
     assert.deepEqual(defaultDatingSchema.find(field => field.key === 'role').options, ['Top', 'Bottom', 'Versatile', 'Side']);
     assert.ok(defaultDatingSchema.length <= 50, 'fits the profile payload limit');
+    // Hobbys vs. Interessen: entfernte Options-IDs von "interests" werden nie neu vergeben.
+    const interests = defaultDatingSchema.find(field => field.key === 'interests');
+    const hobbies = defaultDatingSchema.find(field => field.key === 'hobbies');
+    assert.equal(interests.id, 28);
+    const ids = interests.options.map(option => option.id);
+    assert.equal(new Set(ids).size, ids.length);
+    for (const moved of [1, 2, 3, 4, 6, 8, 9, 10, 11, 16, 17, 18, 19, 21]) assert.ok(!ids.includes(moved), `option id ${moved} stays retired`);
+    assert.equal(interests.options.find(option => option.value === 'politics').id, 15, 'kept options keep their id');
+    assert.ok(hobbies.options.some(option => option.value === 'cooking') && !interests.options.some(option => option.value === 'cooking'));
+    assert.equal(new Set(defaultDatingSchema.map(field => field.id)).size, defaultDatingSchema.length, 'field ids unique');
 });

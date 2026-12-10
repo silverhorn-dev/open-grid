@@ -2,7 +2,10 @@
 
 Pro Build (= Commit) die Aenderungen, neueste oben. Im Debug-Modus im Menue unter "Changelog" sichtbar.
 
-## Build 412 · 2026-12-10
+## Build 413 · 2026-12-10
+- Behoben: Das Dating-Profil (Entdecken) zeigte nur die alten 10 Felder, weil die Docker-Konfiguration ein altes Schema fest vorgab; jetzt gilt das neue Standard-Schema mit allen Abschnitten
+
+## Build 412 · 2026-12-10 · `c4cd310`
 - Dating-Profil: Hobbys und Interessen sind jetzt getrennt (Hobbys = was du machst, Interessen = Themen), beide mit mehr Auswahl
 
 ## Build 411 · 2026-12-10 · `c73c15f`
